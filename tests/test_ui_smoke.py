@@ -7,7 +7,7 @@ import os
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from ytm_manager.config.settings import AppSettings, ThemeMode
+from ytm_manager.config.settings import AppSettings, LanguageMode, ThemeMode
 from ytm_manager.domain.models import TrackSyncState
 from ytm_manager.infrastructure.storage.repository import PlaylistRepository
 from ytm_manager.infrastructure.youtube.demo_provider import DemoMusicProvider
@@ -238,3 +238,47 @@ def test_ru_filter_dialog_whitelist_button_removes_and_persists(
     assert dlg2._list.count() == 0
     dlg.close()
     dlg2.close()
+
+
+def test_sidebar_refresh_button_fits_and_splitters_resize_independently(
+    qapp: QApplication,
+    repo: PlaylistRepository,
+) -> None:
+    provider = DemoMusicProvider(latency_sec=0.0)
+    SyncService(repo, provider).pull_all()
+
+    settings = AppSettings(
+        demo_mode=True,
+        theme=ThemeMode.DARK,
+        language=LanguageMode.UK,
+        last_playlist_id="LM",
+    )
+    window = MainWindow(settings=settings, repository=repo, provider=provider)
+    window.resize(1440, 880)
+    window.show()
+    qapp.processEvents()
+
+    # "Оновити все" must never be clipped below its sizeHint
+    pull_btn = window._sidebar._pull_all_btn
+    assert pull_btn.width() >= pull_btn.sizeHint().width()
+
+    # Window minimumSizeHint must fit comfortably inside a 1440px display
+    assert window.minimumSizeHint().width() <= 1280
+
+    # Widening the right drawer must NOT shrink the left sidebar or force-resize the window
+    s0 = window._splitter.sizes()
+    window._splitter.setSizes([s0[0], s0[1] - 100, s0[2] + 100])
+    qapp.processEvents()
+    s1 = window._splitter.sizes()
+    assert s1[0] == s0[0]
+    assert s1[2] == s0[2] + 100
+    assert window.width() == 1440
+
+    # Widening the left sidebar must NOT shrink the right drawer or force-resize the window
+    window._splitter.setSizes([s1[0] + 70, s1[1] - 70, s1[2]])
+    qapp.processEvents()
+    s2 = window._splitter.sizes()
+    assert s2[0] == s1[0] + 70
+    assert s2[2] == s1[2]
+    assert window.width() == 1440
+    window.close()

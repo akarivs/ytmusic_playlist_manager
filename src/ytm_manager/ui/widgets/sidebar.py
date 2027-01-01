@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMenu,
     QPushButton,
+    QSizePolicy,
     QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem,
@@ -228,6 +229,9 @@ class PlaylistSidebar(QFrame):
 
         self._pull_all_btn = QPushButton()
         self._pull_all_btn.setObjectName("tonalButton")
+        self._pull_all_btn.setSizePolicy(
+            QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Fixed
+        )
         self._pull_all_btn.clicked.connect(self.pull_all_requested.emit)
         actions_row.addWidget(self._pull_all_btn, 1)
 
@@ -304,7 +308,19 @@ class PlaylistSidebar(QFrame):
         self._lang_btn.setText(get_language().value.upper())
         self._lang_btn.setToolTip(tr("sidebar.lang_tip"))
         self._theme_btn.setToolTip(tr("sidebar.theme_tip"))
+        self._update_min_width()
         self._render_list()
+
+    def _update_min_width(self) -> None:
+        """Guarantee the sidebar is always wide enough for Refresh All + icon buttons."""
+        t = self._tokens
+        self._pull_all_btn.ensurePolished()
+        pull_w = self._pull_all_btn.sizeHint().width()
+        btn_w = t.button_height
+        required = pull_w + btn_w * 2 + t.space_2 * 2 + t.space_4 * 2 + t.px(12)
+        min_w = max(t.px(268), required)
+        self.setMinimumWidth(min_w)
+        self.setMaximumWidth(max(t.px(440), min_w + t.px(140)))
 
     def apply_tokens(self, tokens: DesignTokens) -> None:
         self._tokens = tokens
@@ -313,8 +329,7 @@ class PlaylistSidebar(QFrame):
         m = tokens.space_4
         self._root_layout.setContentsMargins(m, m, m, m)
         self._root_layout.setSpacing(tokens.space_3)
-        self.setMinimumWidth(tokens.px(248))
-        self.setMaximumWidth(tokens.px(380))
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
 
         ic_size = tokens.icon_md
         self._account_btn.setIcon(icon("account", c.on_surface_variant, ic_size))
@@ -341,6 +356,7 @@ class PlaylistSidebar(QFrame):
                 break
         self._scale_combo.blockSignals(False)
 
+        self._update_min_width()
         self._render_list()
 
     def set_provider_name(self, name: str) -> None:

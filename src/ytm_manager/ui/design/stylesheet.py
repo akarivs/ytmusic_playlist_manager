@@ -203,6 +203,10 @@ QPushButton#tonalButton {{
     font-weight: 600;
 }}
 
+QFrame#sidebar QPushButton#tonalButton {{
+    padding: 0px {t.px(10)}px;
+}}
+
 QPushButton#tonalButton:hover {{
     background-color: {c.surface_container_highest};
 }}
@@ -268,7 +272,7 @@ QPushButton#outlinedIconButton:hover {{
 
 QPushButton#chipButton {{
     min-height: {t.px(30)}px;
-    padding: 0px {t.space_3}px;
+    padding: 0px {t.px(10)}px;
     border-radius: {t.radius_sm}px;
     border: 1px solid transparent;
     background-color: transparent;
@@ -294,6 +298,10 @@ QPushButton#smallActionButton {{
     border-radius: {t.radius_md}px;
     font-size: {ty.label_medium}pt;
     font-weight: 500;
+}}
+
+QFrame#syncDrawer QPushButton#smallActionButton {{
+    padding: 0px {t.px(8)}px;
 }}
 
 QFrame#filterGroup {{
@@ -485,7 +493,11 @@ QStatusBar {{
 
 QSplitter::handle {{
     background-color: transparent;
-    width: {t.px(2)}px;
+    width: {t.px(5)}px;
+}}
+
+QSplitter::handle:hover {{
+    background-color: {c.outline_variant};
 }}
 
 /* ==================== Minimalist Scrollbars ==================== */

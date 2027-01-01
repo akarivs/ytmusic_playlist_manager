@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -142,8 +143,11 @@ class SyncActivityPanel(QFrame):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setMinimumWidth(0)
+        scroll.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
 
         inner = QWidget()
+        inner.setMinimumWidth(0)
         vbox = QVBoxLayout(inner)
         vbox.setContentsMargins(0, self._tokens.space_2, self._tokens.space_3, self._tokens.space_2)
         vbox.setSpacing(self._tokens.space_2)
@@ -164,8 +168,9 @@ class SyncActivityPanel(QFrame):
         m = tokens.space_4
         self._root.setContentsMargins(m, m, m, m)
         self._root.setSpacing(tokens.space_3)
-        self.setMinimumWidth(tokens.px(320))
-        self.setMaximumWidth(tokens.px(480))
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        self.setMinimumWidth(tokens.px(300))
+        self.setMaximumWidth(tokens.px(520))
 
         self._refresh_buttons()
         self._rebuild_cards()

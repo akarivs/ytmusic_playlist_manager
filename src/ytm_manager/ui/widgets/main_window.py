@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QStatusBar,
     QTableView,
@@ -72,6 +73,7 @@ from ytm_manager.ui.models.track_model import (
     TrackFilterProxyModel,
     TrackTableModel,
 )
+from ytm_manager.ui.widgets.elided_label import ElidedLabel
 from ytm_manager.ui.widgets.sidebar import PlaylistSidebar
 from ytm_manager.ui.widgets.sync_panel import SyncActivityPanel
 from ytm_manager.ui.workers import BackgroundTaskManager
@@ -147,10 +149,9 @@ class MainWindow(QMainWindow):
             self._tokens.space_4,
             self._tokens.space_2,
         )
-        self._demo_banner_lbl = QLabel()
+        self._demo_banner_lbl = ElidedLabel()
         self._demo_banner_lbl.setObjectName("demoBannerLabel")
-        banner_layout.addWidget(self._demo_banner_lbl)
-        banner_layout.addStretch(1)
+        banner_layout.addWidget(self._demo_banner_lbl, 1)
         self._connect_real_btn = QPushButton()
         self._connect_real_btn.setObjectName("smallActionButton")
         self._connect_real_btn.clicked.connect(self._open_auth_dialog)
@@ -164,6 +165,7 @@ class MainWindow(QMainWindow):
 
         self._splitter = QSplitter(Qt.Orientation.Horizontal)
         self._splitter.setChildrenCollapsible(False)
+        self._splitter.setOpaqueResize(True)
 
         self._sidebar = PlaylistSidebar(self._tokens)
         self._sidebar.playlist_selected.connect(self._on_playlist_selected)
@@ -179,7 +181,8 @@ class MainWindow(QMainWindow):
         self._sidebar.scale_changed.connect(self._on_scale_changed)
         self._splitter.addWidget(self._sidebar)
 
-        self._splitter.addWidget(self._build_center_workspace())
+        self._center_workspace = self._build_center_workspace()
+        self._splitter.addWidget(self._center_workspace)
 
         self._sync_panel = SyncActivityPanel(
             self._tokens,
@@ -209,6 +212,8 @@ class MainWindow(QMainWindow):
     def _build_center_workspace(self) -> QWidget:
         t = self._tokens
         container = QWidget()
+        container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        container.setMinimumWidth(t.px(540))
         vbox = QVBoxLayout(container)
         vbox.setContentsMargins(0, 0, 0, 0)
         vbox.setSpacing(0)
@@ -219,12 +224,14 @@ class MainWindow(QMainWindow):
 
         title_col = QVBoxLayout()
         title_col.setSpacing(t.space_1)
-        self._playlist_title_lbl = QLabel()
+        self._playlist_title_lbl = ElidedLabel()
         self._playlist_title_lbl.setObjectName("headlineTitle")
+        self._playlist_title_lbl.setMinimumWidth(t.px(96))
         title_col.addWidget(self._playlist_title_lbl)
 
-        self._playlist_meta_lbl = QLabel()
+        self._playlist_meta_lbl = ElidedLabel()
         self._playlist_meta_lbl.setObjectName("mutedText")
+        self._playlist_meta_lbl.setMinimumWidth(t.px(96))
         title_col.addWidget(self._playlist_meta_lbl)
         self._header_layout.addLayout(title_col, 1)
 
@@ -260,6 +267,8 @@ class MainWindow(QMainWindow):
         self._track_search = QLineEdit()
         self._track_search.setObjectName("searchField")
         self._track_search.setClearButtonEnabled(True)
+        self._track_search.setMinimumWidth(t.px(120))
+        self._track_search.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._track_search.textChanged.connect(self._on_search_changed)
         self._toolbar_layout.addWidget(self._track_search, 1)
 
@@ -293,10 +302,9 @@ class MainWindow(QMainWindow):
         self._selection_bar.setObjectName("selectionBar")
         self._selection_layout = QHBoxLayout(self._selection_bar)
 
-        self._selection_lbl = QLabel()
+        self._selection_lbl = ElidedLabel()
         self._selection_lbl.setObjectName("selectionLabel")
-        self._selection_layout.addWidget(self._selection_lbl)
-        self._selection_layout.addStretch(1)
+        self._selection_layout.addWidget(self._selection_lbl, 1)
 
         self._open_ytm_btn = QPushButton()
         self._open_ytm_btn.setObjectName("tonalButton")
@@ -495,8 +503,8 @@ class MainWindow(QMainWindow):
             self._splitter.setSizes(self._settings.splitter_sizes)
         else:
             self._splitter.setSizes([
-                self._tokens.px(268),
-                self._tokens.px(832),
+                self._tokens.px(276),
+                self._tokens.px(824),
                 self._tokens.px(340),
             ])
 
@@ -633,6 +641,10 @@ class MainWindow(QMainWindow):
         self._track_model.set_tokens(tokens)
         self._membership_delegate.set_tokens(tokens)
         self._status_delegate.set_tokens(tokens)
+        self._center_workspace.setMinimumWidth(tokens.px(540))
+        self._track_search.setMinimumWidth(tokens.px(120))
+        self._playlist_title_lbl.setMinimumWidth(tokens.px(96))
+        self._playlist_meta_lbl.setMinimumWidth(tokens.px(96))
         self._sidebar.apply_tokens(tokens)
         self._sync_panel.apply_tokens(tokens)
         if self._web_player is not None:

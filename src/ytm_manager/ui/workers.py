@@ -7,6 +7,7 @@ main-thread `QObject` (`WorkerSignals`) from a worker thread. Every worker uses
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -51,20 +52,26 @@ class FunctionWorker(QRunnable):
             if self._pass_progress:
                 self._kwargs["progress_cb"] = self._emit_progress
             result = self._fn(*self._args, **self._kwargs)
-            self.signals.finished.emit(result)
+            self._safe_emit(self.signals.finished, result)
         except Exception as exc:
             logger.exception("Background worker error")
             from ytm_manager.domain.exceptions import SessionExpiredError
 
             if isinstance(exc, SessionExpiredError):
-                self.signals.session_expired.emit(str(exc))
+                self._safe_emit(self.signals.session_expired, str(exc))
             else:
-                self.signals.error.emit(str(exc))
+                self._safe_emit(self.signals.error, str(exc))
         finally:
-            self.signals.completed.emit(self)
+            self._safe_emit(self.signals.completed, self)
 
     def _emit_progress(self, current: int, total: int, message: str) -> None:
-        self.signals.progress.emit(current, total, message)
+        self._safe_emit(self.signals.progress, current, total, message)
+
+    @staticmethod
+    def _safe_emit(signal: Any, *args: Any) -> None:
+        with contextlib.suppress(RuntimeError):
+            # Parent window may already be destroyed when the background task finishes
+            signal.emit(*args)
 
 
 class BackgroundTaskManager(QObject):
