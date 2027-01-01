@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -244,6 +245,7 @@ class SyncService:
         processed = 0
         session_expired = False
         affected_playlists: set[str] = set()
+        unverified_unlike_ops: list[SyncOperation] = []
 
         # Group contiguous batchable ops (same type + same playlist) for API efficiency
         batches = self._group_into_batches(pending_ops)
@@ -256,25 +258,57 @@ class SyncService:
                 elif first.op_type == OperationType.REMOVE_TRACK:
                     a, f = self._execute_remove_batch(batch, affected_playlists)
                 elif first.op_type == OperationType.UNLIKE_TRACK:
-                    a, f = self._execute_unlike_batch(batch, affected_playlists)
+                    a, f = self._execute_unlike_op(
+                        first,
+                        affected_playlists,
+                        unverified_unlike_ops,
+                    )
                 elif first.op_type == OperationType.MOVE_TRACK:
                     a, f = self._execute_move_op(first, affected_playlists)
                 else:
                     a, f = 0, 0
-            except SessionExpiredError:
+            except SessionExpiredError as exc:
                 session_expired = True
                 failed += len(batch)
+                # Ensure previously sent unverified unlikes do not stay stuck in SYNCING
+                for pending_unlike in unverified_unlike_ops:
+                    pending_unlike.status = OperationStatus.FAILED
+                    pending_unlike.error_message = str(exc)
+                    self._repo.update_operation(pending_unlike)
+                    if pending_unlike.source_row_id:
+                        self._repo.update_track_state(
+                            pending_unlike.source_row_id,
+                            TrackSyncState.FAILED,
+                            str(exc),
+                        )
+                    failed += 1
+                unverified_unlike_ops.clear()
                 break
 
             accepted += a
             failed += f
             processed += len(batch)
             if progress_cb:
-                msg = (
-                    f"Синхронізація змін: {processed}/{total} "
-                    f"(підтверджено: {accepted}, помилок: {failed})"
-                )
+                if unverified_unlike_ops:
+                    msg = f"Надсилання змін на сервер: {processed}/{total}…"
+                else:
+                    msg = (
+                        f"Синхронізація змін: {processed}/{total} "
+                        f"(підтверджено: {accepted}, помилок: {failed})"
+                    )
                 progress_cb(processed, total, msg)
+
+        if unverified_unlike_ops and not session_expired:
+            try:
+                v_accepted, v_failed = self._verify_and_finalize_unlikes(
+                    unverified_unlike_ops,
+                    progress_cb=progress_cb,
+                )
+                accepted += v_accepted
+                failed += v_failed
+            except SessionExpiredError:
+                session_expired = True
+                failed += len(unverified_unlike_ops)
 
         # Refresh track counts cleanly for affected playlists where no errors remain
         for pid in affected_playlists:
@@ -305,7 +339,7 @@ class SyncService:
         current: list[SyncOperation] = []
 
         for op in ops:
-            if op.op_type == OperationType.MOVE_TRACK:
+            if op.op_type in (OperationType.MOVE_TRACK, OperationType.UNLIKE_TRACK):
                 if current:
                     batches.append(current)
                     current = []
@@ -437,36 +471,65 @@ class SyncService:
                 raise
             return 0, failed_count + len(valid_ops)
 
-    def _execute_unlike_batch(
+    def _execute_unlike_op(
         self,
-        ops: list[SyncOperation],
+        op: SyncOperation,
         affected_playlists: set[str],
+        unverified_unlike_ops: list[SyncOperation],
     ) -> tuple[int, int]:
-        source_pid = ops[0].source_playlist_id
-        affected_playlists.add(source_pid)
+        """Send a single unlike request and defer acceptance until verified against LM."""
+        affected_playlists.add(op.source_playlist_id)
 
-        for op in ops:
-            op.status = OperationStatus.SYNCING
-            op.attempts += 1
-            op.error_message = None
-            self._repo.update_operation(op)
-            if op.source_row_id:
-                self._repo.update_track_state(op.source_row_id, TrackSyncState.SYNCING, None)
+        op.status = OperationStatus.SYNCING
+        op.attempts += 1
+        op.error_message = None
+        self._repo.update_operation(op)
+        if op.source_row_id:
+            self._repo.update_track_state(op.source_row_id, TrackSyncState.SYNCING, None)
 
         try:
-            self._provider.unlike_tracks([op.video_id for op in ops])
-            now = utc_now()
-            for op in ops:
-                if op.source_row_id:
-                    self._repo.delete_track(op.source_row_id)
-                op.status = OperationStatus.ACCEPTED
-                op.accepted_at = now
-                op.server_message = "Знято лайк на сервері"
-                self._repo.update_operation(op)
-            return len(ops), 0
+            self._provider.unlike_tracks([op.video_id])
+            unverified_unlike_ops.append(op)
+            return 0, 0
         except Exception as exc:
             err = str(exc)
-            logger.error("Failed UNLIKE batch: %s", err)
+            logger.error("Failed UNLIKE op %s (%s): %s", op.op_id, op.video_id, err)
+            op.status = OperationStatus.FAILED
+            op.error_message = err
+            self._repo.update_operation(op)
+            if op.source_row_id:
+                self._repo.update_track_state(op.source_row_id, TrackSyncState.FAILED, err)
+            if isinstance(exc, SessionExpiredError):
+                raise
+            return 0, 1
+
+    def _verify_and_finalize_unlikes(
+        self,
+        ops: list[SyncOperation],
+        progress_cb: ProgressCallback | None = None,
+    ) -> tuple[int, int]:
+        """Verify against YouTube Music that unliked tracks actually left LM, retrying drops once.
+
+        YouTube Music's `like/removelike` endpoint can return HTTP 200 with a success toast
+        while silently dropping the mutation on the backend. Re-fetching LM after a short
+        settle pause guarantees we never falsely mark a still-liked track as accepted.
+        """
+        settle_sec = float(getattr(self._provider, "UNLIKE_VERIFY_SETTLE_SECONDS", 0.0) or 0.0)
+        if settle_sec > 0:
+            time.sleep(settle_sec)
+
+        if progress_cb:
+            progress_cb(
+                len(ops),
+                len(ops),
+                "Перевірка підтвердження зняття лайків на сервері…",
+            )
+
+        try:
+            lm_playlist, server_tracks = self._provider.get_playlist_tracks("LM")
+        except Exception as exc:
+            err = f"Не вдалося перевірити підтвердження анлайку на сервері: {exc}"
+            logger.error("Failed to verify LM after unlike push: %s", exc)
             for op in ops:
                 op.status = OperationStatus.FAILED
                 op.error_message = err
@@ -476,6 +539,94 @@ class SyncService:
             if isinstance(exc, SessionExpiredError):
                 raise
             return 0, len(ops)
+
+        server_vids = {t.video_id for t in server_tracks}
+        still_present = [op for op in ops if op.video_id in server_vids]
+
+        # Automatic single retry for any tracks silently dropped by YouTube Music
+        if still_present:
+            logger.warning(
+                "YouTube Music silently ignored %d/%d unlike requests; retrying once",
+                len(still_present),
+                len(ops),
+            )
+            if progress_cb:
+                progress_cb(
+                    0,
+                    len(still_present),
+                    f"Повторна спроба для {len(still_present)} треків, які сервер проігнорував…",
+                )
+            if settle_sec > 0:
+                time.sleep(settle_sec)
+
+            for idx, op in enumerate(still_present, start=1):
+                op.attempts += 1
+                self._repo.update_operation(op)
+                try:
+                    self._provider.unlike_tracks([op.video_id])
+                except SessionExpiredError:
+                    for rem in ops:
+                        if rem.status == OperationStatus.SYNCING:
+                            rem.status = OperationStatus.FAILED
+                            rem.error_message = "Сесія YouTube Music застаріла під час повтору."
+                            self._repo.update_operation(rem)
+                            if rem.source_row_id:
+                                self._repo.update_track_state(
+                                    rem.source_row_id,
+                                    TrackSyncState.FAILED,
+                                    rem.error_message,
+                                )
+                    raise
+                except Exception as exc:
+                    logger.warning("Retry unlike failed for %s: %s", op.video_id, exc)
+                if progress_cb:
+                    progress_cb(
+                        idx,
+                        len(still_present),
+                        f"Повторне зняття лайку: {idx}/{len(still_present)}…",
+                    )
+
+            if settle_sec > 0:
+                time.sleep(settle_sec)
+            try:
+                lm_playlist, server_tracks = self._provider.get_playlist_tracks("LM")
+                server_vids = {t.video_id for t in server_tracks}
+            except Exception as exc:
+                logger.error("Failed second LM verification pull: %s", exc)
+                if isinstance(exc, SessionExpiredError):
+                    raise
+
+        now = utc_now()
+        accepted_count = 0
+        failed_count = 0
+
+        for op in ops:
+            if op.video_id not in server_vids:
+                if op.source_row_id:
+                    self._repo.delete_track(op.source_row_id)
+                op.status = OperationStatus.ACCEPTED
+                op.accepted_at = now
+                op.error_message = None
+                op.server_message = "Підтверджено сервером: видалено зі «Сподобалося»"
+                self._repo.update_operation(op)
+                accepted_count += 1
+            else:
+                err = (
+                    "YouTube Music повернув 200 OK, але трек залишився у «Сподобалося» "
+                    "(серверне обмеження частоти). Спробуйте повторити пізніше."
+                )
+                op.status = OperationStatus.FAILED
+                op.error_message = err
+                self._repo.update_operation(op)
+                if op.source_row_id:
+                    self._repo.update_track_state(op.source_row_id, TrackSyncState.FAILED, err)
+                failed_count += 1
+
+        # Reconcile LM cache with the verified server snapshot so counts and rows are exact
+        lm_playlist.last_synced_at = now
+        self._repo.upsert_playlists([lm_playlist], prune_missing=False)
+        self._repo.reconcile_server_tracks("LM", server_tracks, synced_at=now)
+        return accepted_count, failed_count
 
     def _execute_move_op(
         self,

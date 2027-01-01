@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
@@ -79,9 +80,15 @@ def _parse_int(value: Any, default: int = 0) -> int:
 class YTMusicProvider:
     """Adapter implementing MusicProvider using ytmusicapi."""
 
+    # YouTube Music silently drops rapid back-to-back like/removelike RPCs while still
+    # returning HTTP 200. Pacing requests + forwarding consistencyTokenJar avoids drops.
+    UNLIKE_REQUEST_DELAY_SECONDS: float = 1.5
+    UNLIKE_VERIFY_SETTLE_SECONDS: float = 2.0
+
     def __init__(self, auth_path: Path) -> None:
         validate_auth_file(auth_path)
         self._auth_path = auth_path
+        self._last_unlike_monotonic: float = 0.0
         try:
             self._client = YTMusic(str(auth_path))
         except Exception as exc:
@@ -219,11 +226,40 @@ class YTMusicProvider:
         if not video_ids:
             return "STATUS_SUCCEEDED"
         for vid in video_ids:
+            if self._last_unlike_monotonic > 0 and self.UNLIKE_REQUEST_DELAY_SECONDS > 0:
+                elapsed = time.monotonic() - self._last_unlike_monotonic
+                remaining = self.UNLIKE_REQUEST_DELAY_SECONDS - elapsed
+                if remaining > 0:
+                    time.sleep(remaining)
             try:
-                self._client.rate_song(vid, LikeStatus.INDIFFERENT)
+                response = self._client.rate_song(vid, LikeStatus.INDIFFERENT)
             except Exception as exc:
                 _raise_provider_error(exc, f"Помилка зняття лайку з треку {vid}")
+            self._last_unlike_monotonic = time.monotonic()
+            self._update_consistency_token_jar(response)
+            if isinstance(response, dict) and "error" in response:
+                raise ProviderError(
+                    f"Сервер відхилив зняття лайку для {vid}: {response['error']}"
+                )
         return "STATUS_SUCCEEDED"
+
+    def _update_consistency_token_jar(self, response: Any) -> None:
+        """Forward Google's consistencyTokenJar into subsequent requests for read-your-writes."""
+        if not isinstance(response, dict):
+            return
+        jar = (response.get("responseContext") or {}).get("consistencyTokenJar")
+        if not isinstance(jar, dict):
+            return
+        encrypted = jar.get("encryptedTokenJarContents")
+        if not encrypted:
+            return
+        context = getattr(self._client, "context", None)
+        if isinstance(context, dict):
+            request_ctx = context.setdefault("request", {})
+            if isinstance(request_ctx, dict):
+                request_ctx["consistencyTokenJars"] = [
+                    {"encryptedTokenJarContents": str(encrypted)}
+                ]
 
     def create_playlist(
         self,

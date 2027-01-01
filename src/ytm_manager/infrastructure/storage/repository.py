@@ -425,6 +425,7 @@ class PlaylistRepository:
 
             pending_remove_by_row: dict[str, SyncOperation] = {}
             pending_remove_by_svid: dict[str, SyncOperation] = {}
+            pending_unlike_by_vid: dict[str, SyncOperation] = {}
             pending_add_row_ids: set[str] = set()
 
             for op in active_ops:
@@ -441,6 +442,8 @@ class PlaylistRepository:
                         pending_remove_by_row[op.source_row_id] = op
                     if op.set_video_id:
                         pending_remove_by_svid[op.set_video_id] = op
+                    if op.op_type == OperationType.UNLIKE_TRACK and op.video_id:
+                        pending_unlike_by_vid[op.video_id] = op
                 if (
                     op.op_type in (OperationType.ADD_TRACK, OperationType.MOVE_TRACK)
                     and (
@@ -467,6 +470,14 @@ class PlaylistRepository:
                 matched_op = pending_remove_by_row.get(track.row_id)
                 if matched_op is None and track.set_video_id:
                     matched_op = pending_remove_by_svid.get(track.set_video_id)
+                if matched_op is None and track.video_id in pending_unlike_by_vid:
+                    matched_op = pending_unlike_by_vid[track.video_id]
+                    if matched_op.source_row_id != track.row_id:
+                        conn.execute(
+                            "UPDATE sync_operations SET source_row_id = ? WHERE op_id = ?",
+                            (track.row_id, matched_op.op_id),
+                        )
+                        matched_op.source_row_id = track.row_id
 
                 if matched_op is not None:
                     if matched_op.status == OperationStatus.FAILED:

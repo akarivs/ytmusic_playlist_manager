@@ -246,3 +246,123 @@ def test_session_expired_sets_flag_on_push_report(repo: PlaylistRepository) -> N
     report = sync_svc.push_pending()
     assert report.session_expired is True
     assert report.failed == 1
+
+
+def test_unlike_silent_drop_recovered_by_automatic_retry(repo: PlaylistRepository) -> None:
+    """When YouTube silently drops the first unlike (HTTP 200), SyncService retries and verifies."""
+
+    class SilentDropOnceProvider(DemoMusicProvider):
+        def __init__(self) -> None:
+            super().__init__(latency_sec=0.0)
+            self.dropped_once: set[str] = set()
+            self.unlike_calls: list[str] = []
+
+        def unlike_tracks(self, video_ids: list[str]) -> str:
+            for vid in video_ids:
+                self.unlike_calls.append(vid)
+                if vid not in self.dropped_once:
+                    # Simulate YouTube returning 200 OK while ignoring the mutation
+                    self.dropped_once.add(vid)
+                else:
+                    super().unlike_tracks([vid])
+            return "STATUS_SUCCEEDED"
+
+    prov = SilentDropOnceProvider()
+    pl_svc = PlaylistService(repo)
+    sync_svc = SyncService(repo, prov)
+    sync_svc.pull_all()
+
+    before = pl_svc.list_tracks("LM")
+    target_vid = before[0].video_id
+    pl_svc.stage_remove_tracks("LM", [before[0].row_id])
+
+    report = sync_svc.push_pending()
+    assert report.total == 1
+    assert report.accepted == 1
+    assert report.failed == 0
+    assert prov.unlike_calls == [target_vid, target_vid]
+    assert all(t.video_id != target_vid for t in pl_svc.list_tracks("LM"))
+
+    accepted = pl_svc.list_operations(statuses=[OperationStatus.ACCEPTED])
+    assert len(accepted) == 1
+    assert accepted[0].attempts == 2
+
+
+def test_unlike_persistent_silent_drop_marked_failed_honestly(repo: PlaylistRepository) -> None:
+    """If a track remains in LM even after retry, mark FAILED and keep it visible in LM."""
+
+    class AlwaysIgnoreUnlikeProvider(DemoMusicProvider):
+        def __init__(self) -> None:
+            super().__init__(latency_sec=0.0)
+            self.calls = 0
+
+        def unlike_tracks(self, video_ids: list[str]) -> str:
+            self.calls += len(video_ids)
+            return "STATUS_SUCCEEDED"
+
+    prov = AlwaysIgnoreUnlikeProvider()
+    pl_svc = PlaylistService(repo)
+    sync_svc = SyncService(repo, prov)
+    sync_svc.pull_all()
+
+    before = pl_svc.list_tracks("LM")
+    target_vid = before[0].video_id
+    pl_svc.stage_remove_tracks("LM", [before[0].row_id])
+
+    report = sync_svc.push_pending()
+    assert report.total == 1
+    assert report.accepted == 0
+    assert report.failed == 1
+    assert prov.calls == 2  # Initial attempt + automatic single retry
+
+    # Track must remain visible in LM with FAILED state rather than falsely disappearing
+    after = pl_svc.list_tracks("LM")
+    assert len(after) == len(before)
+    matched = [t for t in after if t.video_id == target_vid]
+    assert len(matched) == 1
+    assert matched[0].sync_state == TrackSyncState.FAILED
+
+    failed_ops = pl_svc.list_operations(statuses=[OperationStatus.FAILED])
+    assert len(failed_ops) == 1
+    assert failed_ops[0].error_message is not None
+
+
+def test_ytmusic_provider_unlike_paces_and_forwards_consistency_token(monkeypatch) -> None:
+    """YTMusicProvider paces consecutive unlikes and propagates consistencyTokenJar."""
+    from ytm_manager.infrastructure.youtube.client import YTMusicProvider
+
+    class FakeYTMusicClient:
+        def __init__(self) -> None:
+            self.context: dict = {"client": {}}
+            self.calls: list[tuple[str, str, list | None]] = []
+
+        def rate_song(self, video_id: str, rating) -> dict:
+            jars = (self.context.get("request") or {}).get("consistencyTokenJars")
+            self.calls.append((video_id, str(rating.value), list(jars) if jars else None))
+            return {
+                "responseContext": {
+                    "consistencyTokenJar": {
+                        "encryptedTokenJarContents": f"TOKEN_{video_id}",
+                    }
+                }
+            }
+
+    sleeps: list[float] = []
+    monkeypatch.setattr("ytm_manager.infrastructure.youtube.client.time.sleep", sleeps.append)
+
+    provider = object.__new__(YTMusicProvider)
+    provider._client = FakeYTMusicClient()
+    provider._last_unlike_monotonic = 0.0
+    provider.UNLIKE_REQUEST_DELAY_SECONDS = 1.5
+
+    provider.unlike_tracks(["vidA", "vidB"])
+
+    assert len(provider._client.calls) == 2
+    assert provider._client.calls[0] == ("vidA", "INDIFFERENT", None)
+    assert provider._client.calls[1] == (
+        "vidB",
+        "INDIFFERENT",
+        [{"encryptedTokenJarContents": "TOKEN_vidA"}],
+    )
+    assert len(sleeps) == 1
+    assert 0 < sleeps[0] <= 1.5
