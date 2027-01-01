@@ -41,6 +41,7 @@ class RuFilterDialog(QDialog):
         rules: RuFilterRules,
         rules_path: Path,
         is_editable: bool = True,
+        is_liked: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -50,6 +51,8 @@ class RuFilterDialog(QDialog):
         self._rules = rules
         self._rules_path = rules_path
         self._is_editable = is_editable
+        self._is_liked = is_liked
+        self._can_stage_remove = is_editable or is_liked
         self._matches: list[RuMatch] = []
         self.selected_row_ids: list[str] = []
 
@@ -122,7 +125,7 @@ class RuFilterDialog(QDialog):
 
         self._confirm_btn = QPushButton()
         self._confirm_btn.setObjectName(
-            "dangerTonalButton" if is_editable else "primaryButton"
+            "dangerTonalButton" if self._can_stage_remove else "primaryButton"
         )
         self._confirm_btn.clicked.connect(self._on_confirm)
         footer.addWidget(self._confirm_btn)
@@ -144,15 +147,20 @@ class RuFilterDialog(QDialog):
                 "виконавця у власний чорний список кнопкою вище."
             )
         else:
-            mode_note = (
-                "Треки високої впевненості позначені автоматично; середня впевненість потребує "
-                "вашої перевірки. Видалення потрапить у локальну чергу перед синхронізацією."
-                if self._is_editable
-                else (
-                    "Плейлист «Сподобалося» лише для читання — обрані треки "
-                    "буде виділено в таблиці."
+            if self._is_liked:
+                mode_note = (
+                    "Треки високої впевненості позначені автоматично. "
+                    "Для «Сподобалося» обрані треки буде додано в чергу зняття лайків."
                 )
-            )
+            elif self._is_editable:
+                mode_note = (
+                    "Треки високої впевненості позначені автоматично; середня впевненість потребує "
+                    "вашої перевірки. Видалення потрапить у локальну чергу перед синхронізацією."
+                )
+            else:
+                mode_note = (
+                    "Цей плейлист лише для читання — обрані треки буде виділено в таблиці."
+                )
             self._subtitle.setText(
                 f"Висока впевненість: {high_cnt} · Перевірити: {med_cnt}. {mode_note}"
             )
@@ -185,7 +193,9 @@ class RuFilterDialog(QDialog):
 
     def _update_confirm_button(self) -> None:
         count = len(self._checked_row_ids())
-        if self._is_editable:
+        if self._is_liked:
+            self._confirm_btn.setText(f"У чергу зняття лайків ({count})")
+        elif self._is_editable:
             self._confirm_btn.setText(f"У чергу видалення ({count})")
         else:
             self._confirm_btn.setText(f"Виділити в таблиці ({count})")

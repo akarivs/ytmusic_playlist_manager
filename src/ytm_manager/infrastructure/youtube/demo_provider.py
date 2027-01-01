@@ -208,6 +208,17 @@ class DemoMusicProvider:
         self._playlists[playlist_id].track_count = len(remaining)
         return "STATUS_SUCCEEDED"
 
+    def unlike_tracks(self, video_ids: list[str]) -> str:
+        self._sleep()
+        vids = set(video_ids)
+        remaining = [t for t in self._tracks.get("LM", []) if t.video_id not in vids]
+        for idx, t in enumerate(remaining):
+            t.position = idx
+        self._tracks["LM"] = remaining
+        if "LM" in self._playlists:
+            self._playlists["LM"].track_count = len(remaining)
+        return "STATUS_SUCCEEDED"
+
     def create_playlist(
         self,
         title: str,
@@ -228,6 +239,36 @@ class DemoMusicProvider:
         self._playlists[pid] = pl
         self._tracks[pid] = []
         return copy.deepcopy(pl)
+
+    def edit_playlist_metadata(
+        self,
+        playlist_id: str,
+        title: str,
+        description: str = "",
+        privacy: str = "PRIVATE",
+    ) -> Playlist:
+        self._sleep()
+        pl = self._playlists.get(playlist_id)
+        if pl is None:
+            raise ProviderError(f"Плейлист {playlist_id} не існує.")
+        if not pl.is_editable:
+            raise ProviderError("Плейлист доступний лише для читання.")
+        pl.title = title
+        pl.description = description
+        pl.privacy = privacy
+        pl.last_synced_at = utc_now()
+        return copy.deepcopy(pl)
+
+    def delete_playlist(self, playlist_id: str) -> str:
+        self._sleep()
+        pl = self._playlists.get(playlist_id)
+        if pl is None:
+            raise ProviderError(f"Плейлист {playlist_id} не існує.")
+        if not pl.is_editable:
+            raise ProviderError("Системний плейлист не можна видалити.")
+        self._playlists.pop(playlist_id, None)
+        self._tracks.pop(playlist_id, None)
+        return "STATUS_SUCCEEDED"
 
     def set_playlist_sort_order(
         self,

@@ -63,23 +63,77 @@ def test_stage_move_tracks_and_rollback(
     assert all(t.sync_state == TrackSyncState.SYNCED for t in src_after)
 
 
-def test_readonly_liked_playlist_allows_copy_but_blocks_remove(
+def test_liked_playlist_allows_unlike_and_copy_but_blocks_move(
     playlist_service: PlaylistService,
     sync_service: SyncService,
 ) -> None:
     sync_service.pull_all()
     liked = playlist_service.list_tracks("LM")
 
-    with pytest.raises(YtmManagerError):
-        playlist_service.stage_remove_tracks("LM", [liked[0].row_id])
+    # Removing from Liked Songs stages UNLIKE_TRACK
+    unlike_ops = playlist_service.stage_remove_tracks("LM", [liked[0].row_id])
+    assert len(unlike_ops) == 1
+    assert unlike_ops[0].op_type == OperationType.UNLIKE_TRACK
 
+    # Direct move out of Liked Songs remains blocked (use Copy instead)
     with pytest.raises(YtmManagerError):
-        playlist_service.stage_move_tracks("LM", "PL_DRIVE_NIGHT", [liked[0].row_id])
+        playlist_service.stage_move_tracks("LM", "PL_DRIVE_NIGHT", [liked[1].row_id])
 
     # Copying FROM Liked Songs to a user playlist is allowed
-    ops = playlist_service.stage_copy_tracks("LM", "PL_DRIVE_NIGHT", [liked[0].row_id])
+    ops = playlist_service.stage_copy_tracks("LM", "PL_DRIVE_NIGHT", [liked[1].row_id])
     assert len(ops) == 1
     assert ops[0].status == OperationStatus.PENDING
+
+
+def test_skip_duplicates_on_copy_and_move(
+    playlist_service: PlaylistService,
+    sync_service: SyncService,
+) -> None:
+    sync_service.pull_all()
+    liked = playlist_service.list_tracks("LM")
+    # vid_004 ("Nightcall") is already in PL_DRIVE_NIGHT; vid_001 is not
+    nightcall = next(t for t in liked if t.video_id == "vid_004")
+    midnight = next(t for t in liked if t.video_id == "vid_001")
+
+    assert (
+        playlist_service.count_existing_in_target(
+            "LM", "PL_DRIVE_NIGHT", [nightcall.row_id, midnight.row_id]
+        )
+        == 1
+    )
+
+    # Copy with skip_duplicates=True stages only the 1 new track
+    copy_ops = playlist_service.stage_copy_tracks(
+        "LM",
+        "PL_DRIVE_NIGHT",
+        [nightcall.row_id, midnight.row_id],
+        skip_duplicates=True,
+    )
+    assert len(copy_ops) == 1
+    assert copy_ops[0].video_id == "vid_001"
+
+
+def test_global_search_and_top_artists_and_unavailable(
+    playlist_service: PlaylistService,
+    sync_service: SyncService,
+) -> None:
+    sync_service.pull_all()
+
+    hits = playlist_service.search_all_tracks("Nightcall")
+    assert len(hits) == 2
+    assert {h.track.playlist_id for h in hits} == {"LM", "PL_DRIVE_NIGHT"}
+
+    top_artists = playlist_service.get_top_artists("PL_FOCUS_DEEP")
+    assert top_artists[0][0] == "Tycho"
+    assert top_artists[0][1] == 3  # 2x A Walk + 1x Awake
+
+    # Mark one track unavailable and verify detection
+    tracks = playlist_service.list_tracks("PL_DRIVE_NIGHT")
+    tracks[0].is_available = False
+    playlist_service._repo.upsert_track(tracks[0])
+    unavailable = playlist_service.find_unavailable_tracks("PL_DRIVE_NIGHT")
+    assert len(unavailable) == 1
+    assert unavailable[0].row_id == tracks[0].row_id
 
 
 def test_find_duplicates_detects_extra_occurrences(

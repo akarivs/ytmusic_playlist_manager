@@ -22,6 +22,7 @@ class WorkerSignals(QObject):
     progress = Signal(int, int, str)
     finished = Signal(object)
     error = Signal(str)
+    session_expired = Signal(str)
     completed = Signal(object)  # Emits the FunctionWorker instance for main-thread cleanup
 
 
@@ -53,7 +54,12 @@ class FunctionWorker(QRunnable):
             self.signals.finished.emit(result)
         except Exception as exc:
             logger.exception("Background worker error")
-            self.signals.error.emit(str(exc))
+            from ytm_manager.domain.exceptions import SessionExpiredError
+
+            if isinstance(exc, SessionExpiredError):
+                self.signals.session_expired.emit(str(exc))
+            else:
+                self.signals.error.emit(str(exc))
         finally:
             self.signals.completed.emit(self)
 
@@ -75,6 +81,7 @@ class BackgroundTaskManager(QObject):
         *,
         on_finished: Callable[[Any], None] | None = None,
         on_error: Callable[[str], None] | None = None,
+        on_session_expired: Callable[[str], None] | None = None,
         on_progress: Callable[[int, int, str], None] | None = None,
         args: tuple[Any, ...] = (),
         kwargs: dict[str, Any] | None = None,
@@ -97,6 +104,10 @@ class BackgroundTaskManager(QObject):
             worker.signals.finished.connect(on_finished, queued)
         if on_error is not None:
             worker.signals.error.connect(on_error, queued)
+        if on_session_expired is not None:
+            worker.signals.session_expired.connect(on_session_expired, queued)
+        elif on_error is not None:
+            worker.signals.session_expired.connect(on_error, queued)
         worker.signals.completed.connect(self._cleanup_worker, queued)
 
         self._pool.start(worker)

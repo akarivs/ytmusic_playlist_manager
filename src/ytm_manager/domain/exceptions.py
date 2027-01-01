@@ -9,6 +9,10 @@ class AuthError(YtmManagerError):
     """Raised when YouTube Music credentials are missing, malformed, or expired."""
 
 
+class SessionExpiredError(AuthError):
+    """Raised when YouTube Music rejects an authenticated request due to expired cookies/session."""
+
+
 class ProviderError(YtmManagerError):
     """Raised when the remote YouTube Music provider returns an error."""
 

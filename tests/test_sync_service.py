@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ytm_manager.domain.exceptions import ProviderError
+from ytm_manager.domain.exceptions import ProviderError, SessionExpiredError
 from ytm_manager.domain.models import (
     OperationStatus,
     OperationType,
@@ -54,6 +54,21 @@ class FlakyRemoveProvider:
         privacy: str = "PRIVATE",
     ) -> Playlist:
         return self._inner.create_playlist(title, description, privacy)
+
+    def unlike_tracks(self, video_ids: list[str]) -> str:
+        return self._inner.unlike_tracks(video_ids)
+
+    def edit_playlist_metadata(
+        self,
+        playlist_id: str,
+        title: str,
+        description: str = "",
+        privacy: str = "PRIVATE",
+    ) -> Playlist:
+        return self._inner.edit_playlist_metadata(playlist_id, title, description, privacy)
+
+    def delete_playlist(self, playlist_id: str) -> str:
+        return self._inner.delete_playlist(playlist_id)
 
     def set_playlist_sort_order(
         self,
@@ -175,3 +190,59 @@ def test_sort_playlist_on_server_reorders_and_logs_acceptance(
 
     accepted = playlist_service.list_operations(statuses=[OperationStatus.ACCEPTED])
     assert any(op.op_type == OperationType.SORT_PLAYLIST for op in accepted)
+
+
+def test_push_unlike_from_liked_songs(
+    playlist_service: PlaylistService,
+    sync_service: SyncService,
+) -> None:
+    sync_service.pull_all()
+    before = playlist_service.list_tracks("LM")
+    playlist_service.stage_remove_tracks("LM", [before[0].row_id, before[1].row_id])
+
+    report = sync_service.push_pending()
+    assert report.accepted == 2
+    assert report.failed == 0
+    assert len(playlist_service.list_tracks("LM")) == len(before) - 2
+
+    accepted = playlist_service.list_operations(statuses=[OperationStatus.ACCEPTED])
+    assert sum(1 for op in accepted if op.op_type == OperationType.UNLIKE_TRACK) == 2
+
+
+def test_edit_and_delete_playlist_metadata(
+    playlist_service: PlaylistService,
+    sync_service: SyncService,
+) -> None:
+    sync_service.pull_all()
+    updated = sync_service.edit_playlist_metadata(
+        "PL_DRIVE_NIGHT",
+        title="Night Synthwave",
+        description="Updated description",
+        privacy="PUBLIC",
+    )
+    assert updated.title == "Night Synthwave"
+    cached = playlist_service.get_playlist("PL_DRIVE_NIGHT")
+    assert cached is not None
+    assert cached.title == "Night Synthwave"
+    assert cached.privacy == "PUBLIC"
+
+    sync_service.delete_playlist("PL_DRIVE_NIGHT")
+    assert playlist_service.get_playlist("PL_DRIVE_NIGHT") is None
+
+
+def test_session_expired_sets_flag_on_push_report(repo: PlaylistRepository) -> None:
+    class ExpiredProvider(DemoMusicProvider):
+        def remove_tracks(self, playlist_id: str, items: list[tuple[str, str]]) -> str:
+            raise SessionExpiredError("HTTP 401 Unauthorized")
+
+    prov = ExpiredProvider(latency_sec=0.0)
+    pl_svc = PlaylistService(repo)
+    sync_svc = SyncService(repo, prov)
+    sync_svc.pull_all()
+
+    tracks = pl_svc.list_tracks("PL_FOCUS_DEEP")
+    pl_svc.stage_remove_tracks("PL_FOCUS_DEEP", [tracks[0].row_id])
+
+    report = sync_svc.push_pending()
+    assert report.session_expired is True
+    assert report.failed == 1

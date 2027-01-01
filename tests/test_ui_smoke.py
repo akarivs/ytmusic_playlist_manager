@@ -174,4 +174,18 @@ def test_liked_playlist_shows_unassigned_column_and_filter_chip(
         ("SID", "111"),
         ("__Secure-3PSID", "abc=def"),
     ]
+
+    # Verify live UK -> EN language toggle updates headers and buttons
+    window._on_toggle_language()
+    qapp.processEvents()
+    assert window._sort_btn.text() == "Sort"
+    assert window._tools_btn.text() == "Tools"
+    window._on_toggle_language()
+    qapp.processEvents()
+    assert window._sort_btn.text() == "Сортування"
+
+    # Verify window state persists cleanly on close
+    window.resize(1300, 820)
     window.close()
+    assert window._settings.window_width >= 1140
+    assert window._settings.window_height >= 680

@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import Any
 
 from ytmusicapi import YTMusic
-from ytmusicapi.models.content.enums import PlaylistSortOrder
+from ytmusicapi.models.content.enums import LikeStatus, PlaylistSortOrder
 
-from ytm_manager.domain.exceptions import AuthError, ProviderError
+from ytm_manager.domain.exceptions import AuthError, ProviderError, SessionExpiredError
 from ytm_manager.domain.models import (
     Playlist,
     PlaylistSortMode,
@@ -21,8 +21,33 @@ from ytm_manager.infrastructure.youtube.auth import validate_auth_file
 
 logger = logging.getLogger(__name__)
 
-# Special YouTube Music system playlists that cannot be edited via remove_playlist_items
+# Special YouTube Music system playlists that cannot be edited via edit_playlist / delete
 READONLY_PLAYLIST_IDS = {"LM", "SE", "SS"}
+
+_SESSION_EXPIRED_MARKERS = (
+    "http 401",
+    "http 403",
+    "401:",
+    "403:",
+    "unauthorized",
+    "login_required",
+    "please sign in",
+    "sign in to confirm",
+    "invalid cookie",
+    "unauthenticated",
+    "sapisid",
+)
+
+
+def _raise_provider_error(exc: Exception, context: str) -> None:
+    """Classify ytmusicapi exceptions into SessionExpiredError vs generic ProviderError."""
+    raw = str(exc)
+    lower = raw.lower()
+    if any(marker in lower for marker in _SESSION_EXPIRED_MARKERS):
+        raise SessionExpiredError(
+            f"Сесія YouTube Music застаріла або відхилена сервером ({context}).\nДеталі: {raw}"
+        ) from exc
+    raise ProviderError(f"{context}: {raw}") from exc
 
 
 def _parse_duration_seconds(duration: str, fallback: Any = None) -> int:
@@ -70,9 +95,7 @@ class YTMusicProvider:
         try:
             raw_list = self._client.get_library_playlists(limit=None)
         except Exception as exc:
-            raise ProviderError(
-                f"Помилка завантаження списку плейлистів із YouTube Music: {exc}"
-            ) from exc
+            _raise_provider_error(exc, "Помилка завантаження списку плейлистів із YouTube Music")
 
         playlists: list[Playlist] = []
         for item in raw_list:
@@ -101,9 +124,7 @@ class YTMusicProvider:
             else:
                 raw = self._client.get_playlist(playlist_id, limit=None)
         except Exception as exc:
-            raise ProviderError(
-                f"Помилка завантаження треків плейлиста {playlist_id}: {exc}"
-            ) from exc
+            _raise_provider_error(exc, f"Помилка завантаження треків плейлиста {playlist_id}")
 
         raw_tracks = raw.get("tracks") or []
         now = utc_now()
@@ -175,7 +196,7 @@ class YTMusicProvider:
                 duplicates=True,
             )
         except Exception as exc:
-            raise ProviderError(f"Помилка додавання треків на сервері: {exc}") from exc
+            _raise_provider_error(exc, "Помилка додавання треків на сервері")
 
         return self._validate_edit_response(response, action="add_playlist_items")
 
@@ -189,9 +210,19 @@ class YTMusicProvider:
                 videos=payload,
             )
         except Exception as exc:
-            raise ProviderError(f"Помилка видалення треків на сервері: {exc}") from exc
+            _raise_provider_error(exc, "Помилка видалення треків на сервері")
 
         self._validate_edit_response(response, action="remove_playlist_items")
+        return "STATUS_SUCCEEDED"
+
+    def unlike_tracks(self, video_ids: list[str]) -> str:
+        if not video_ids:
+            return "STATUS_SUCCEEDED"
+        for vid in video_ids:
+            try:
+                self._client.rate_song(vid, LikeStatus.INDIFFERENT)
+            except Exception as exc:
+                _raise_provider_error(exc, f"Помилка зняття лайку з треку {vid}")
         return "STATUS_SUCCEEDED"
 
     def create_playlist(
@@ -207,7 +238,7 @@ class YTMusicProvider:
                 privacy_status=privacy,
             )
         except Exception as exc:
-            raise ProviderError(f"Помилка створення плейлиста: {exc}") from exc
+            _raise_provider_error(exc, "Помилка створення плейлиста")
 
         if not isinstance(result, str) or not result.strip():
             raise ProviderError(f"Сервер повернув неочікувану відповідь при створенні: {result}")
@@ -221,6 +252,51 @@ class YTMusicProvider:
             is_editable=True,
             last_synced_at=utc_now(),
         )
+
+    def edit_playlist_metadata(
+        self,
+        playlist_id: str,
+        title: str,
+        description: str = "",
+        privacy: str = "PRIVATE",
+    ) -> Playlist:
+        if playlist_id in READONLY_PLAYLIST_IDS:
+            raise ProviderError("Системний плейлист не можна редагувати.")
+        try:
+            response = self._client.edit_playlist(
+                playlistId=playlist_id,
+                title=title,
+                description=description,
+                privacyStatus=privacy,
+            )
+        except Exception as exc:
+            _raise_provider_error(exc, "Помилка редагування плейлиста")
+
+        self._validate_edit_response(response, action="edit_playlist(metadata)")
+        return Playlist(
+            playlist_id=playlist_id,
+            title=title,
+            description=description,
+            privacy=privacy,
+            is_editable=True,
+            last_synced_at=utc_now(),
+        )
+
+    def delete_playlist(self, playlist_id: str) -> str:
+        if playlist_id in READONLY_PLAYLIST_IDS:
+            raise ProviderError("Системний плейлист не можна видалити.")
+        try:
+            response = self._client.delete_playlist(playlist_id)
+        except Exception as exc:
+            _raise_provider_error(exc, "Помилка видалення плейлиста")
+
+        if isinstance(response, str) and not response.strip():
+            return "STATUS_SUCCEEDED"
+        if response is None:
+            return "STATUS_SUCCEEDED"
+        if isinstance(response, dict) and "error" in response:
+            raise ProviderError(f"Сервер відхилив видалення плейлиста: {response['error']}")
+        return "STATUS_SUCCEEDED"
 
     def set_playlist_sort_order(
         self,
@@ -239,7 +315,7 @@ class YTMusicProvider:
                 sortOrder=ytm_order,
             )
         except Exception as exc:
-            raise ProviderError(f"Помилка зміни сортування плейлиста на сервері: {exc}") from exc
+            _raise_provider_error(exc, "Помилка зміни сортування плейлиста на сервері")
 
         self._validate_edit_response(response, action="edit_playlist(sortOrder)")
         return "STATUS_SUCCEEDED"

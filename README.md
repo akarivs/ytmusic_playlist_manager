@@ -10,17 +10,21 @@ The interface follows [DESIGN.md](DESIGN.md) (Google Material Design 3 principle
 
 - **Full library sync**: Downloads all playlists and complete track lists (without the default 100-track truncation) into a local SQLite WAL database.
 - **Bulk playlist operations**:
-  - Bulk remove, copy, and idempotent two-phase move between playlists (adds to target first, then removes from source, preventing duplicates on retry).
-  - One-click duplicate detection and staged removal.
-  - **Russian music filter**: Two-tier transparent scanner (high/medium confidence with explicit match reasons) plus a persistent user allowlist/blocklist (`ru_filter_rules.json`).
-  - **Liked Songs (`LM`) coverage tracker**: Highlights liked tracks that are not yet added to any other playlist, with quick filters and live updates as you copy tracks out.
-  - **Sorting**: Instant local view sorting as well as native YouTube Music server-side sorting by date added (`NEWEST_FIRST` / `NEWEST_LAST`), title, or artist.
-- **Transparent server sync status**:
-  - Synced tracks render quietly in the table while staged additions, staged removals, in-flight requests, and failures stand out with semantic status badges.
+  - Bulk remove, copy, and idempotent two-phase move between playlists with **live duplicate-skip preview** (`Skip tracks already in destination playlist`).
+  - **Direct Unlike in Liked Songs (`LM`)**: stage and batch-apply unlikes (`rate_song(..., INDIFFERENT)`) straight from the sync queue.
+  - One-click duplicate detection and **Unavailable tracks** cleanup (`is_available` filter + review dialog).
+  - **Global Library Search (`Ctrl+Shift+F`)**: search across all cached playlists simultaneously, jump directly to any track, or bulk-stage removals across multiple playlists.
+  - **Top Artists grouping**: inspect artists ranked by track count in a playlist and select all tracks by an artist in one click (also available via table right-click).
+  - **Playlist management & Backup/Export**: edit playlist title/description/privacy, delete playlists, and export single playlists or the entire library to **CSV** (Excel-ready UTF-8 BOM) or **JSON**.
+  - **Russian music filter**: two-tier transparent scanner (high/medium confidence with explicit match reasons) plus persistent user allowlist/blocklist (`ru_filter_rules.json`).
+  - **Liked Songs (`LM`) coverage tracker**: highlights liked tracks not yet added to any other playlist, with quick filters and live updates.
+  - **Sorting**: instant local view sorting as well as native YouTube Music server-side sorting by date added (`NEWEST_FIRST` / `NEWEST_LAST`), title, or artist.
+- **Transparent server sync & session health**:
+  - Synced tracks render quietly in the table while staged additions, removals, unlikes, in-flight requests, and failures stand out with semantic status badges.
   - Right-hand **Sync Activity** drawer separates the **Pending Queue** (with per-item *Retry* / *Discard* actions) from **Confirmed History** (with exact server acceptance timestamps).
-  - Supports both safe review-then-push batch mode (`BATCH_SIZE = 20`) and optional auto-sync.
+  - Detects expired YouTube Music cookies (`HTTP 401/403` / `SessionExpiredError`) and prompts immediately to reconnect.
 - **Single-window official web player**: Double-clicking a track (or pressing `Enter`) opens the official `music.youtube.com` web player inside one reusable `QtWebEngine` window instead of spawning dozens of browser tabs.
-- **High-DPI & theming**: Logical `pt` typography, native `devicePixelRatio` vector SVG icons, runtime UI scale selector (`100%` / `115%` / `125%` / `150%`, `Ctrl++` / `Ctrl+-`), and Light/Dark Material 3 themes.
+- **High-DPI, i18n & persistent layout**: Logical `pt` typography, native `devicePixelRatio` vector SVG icons, runtime UI scale selector (`100%`–`150%`), live **UK / EN** language toggle, Light/Dark Material 3 themes, and persisted window size, splitter, and column widths.
 
 ---
 

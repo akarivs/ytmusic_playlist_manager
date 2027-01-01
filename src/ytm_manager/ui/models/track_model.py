@@ -15,6 +15,7 @@ from PySide6.QtGui import QColor, QFont
 
 from ytm_manager.domain.models import PlaylistTrack, TrackSyncState
 from ytm_manager.ui.design.tokens import DesignTokens
+from ytm_manager.ui.i18n import tr
 
 TRACK_ROLE = Qt.ItemDataRole.UserRole + 1
 ROW_ID_ROLE = Qt.ItemDataRole.UserRole + 2
@@ -22,19 +23,32 @@ SYNC_STATE_ROLE = Qt.ItemDataRole.UserRole + 3
 SORT_VALUE_ROLE = Qt.ItemDataRole.UserRole + 4
 MEMBERSHIP_ROLE = Qt.ItemDataRole.UserRole + 5
 
-STATUS_LABELS: dict[TrackSyncState, str] = {
-    TrackSyncState.SYNCED: "Синхр.",
-    TrackSyncState.PENDING_ADD: "Додавання",
-    TrackSyncState.PENDING_REMOVE: "Видалення",
-    TrackSyncState.SYNCING: "Синхр…",
-    TrackSyncState.FAILED: "Помилка",
+_STATUS_KEY_MAP: dict[TrackSyncState, str] = {
+    TrackSyncState.SYNCED: "st_synced",
+    TrackSyncState.PENDING_ADD: "st_pending_add",
+    TrackSyncState.PENDING_REMOVE: "st_pending_remove",
+    TrackSyncState.SYNCING: "st_syncing",
+    TrackSyncState.FAILED: "st_failed",
 }
+
+
+def status_label(state: TrackSyncState) -> str:
+    """Return translated label for a TrackSyncState."""
+    return tr(_STATUS_KEY_MAP.get(state, "st_synced"))
 
 
 class TrackTableModel(QAbstractTableModel):
     """Table model displaying tracks with live local/server sync states."""
 
-    COLUMNS = ("#", "Назва", "Виконавець", "Альбом", "Плейлисти", "Час", "Статус")
+    COLUMN_KEYS = (
+        "col_index",
+        "col_title",
+        "col_artist",
+        "col_album",
+        "col_playlists",
+        "col_duration",
+        "col_status",
+    )
     COL_INDEX = 0
     COL_TITLE = 1
     COL_ARTIST = 2
@@ -49,11 +63,19 @@ class TrackTableModel(QAbstractTableModel):
         self._tracks: list[PlaylistTrack] = []
         self._memberships: dict[str, list[str]] = {}
 
+    def retranslate(self) -> None:
+        """Notify views to refresh translated headers and status labels."""
+        self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, len(self.COLUMN_KEYS) - 1)
+        if self._tracks:
+            top_left = self.index(0, 0)
+            bottom_right = self.index(len(self._tracks) - 1, len(self.COLUMN_KEYS) - 1)
+            self.dataChanged.emit(top_left, bottom_right)
+
     def set_tokens(self, tokens: DesignTokens) -> None:
         self._tokens = tokens
         if self._tracks:
             top_left = self.index(0, 0)
-            bottom_right = self.index(len(self._tracks) - 1, len(self.COLUMNS) - 1)
+            bottom_right = self.index(len(self._tracks) - 1, len(self.COLUMN_KEYS) - 1)
             self.dataChanged.emit(top_left, bottom_right)
 
     def set_tracks(
@@ -79,7 +101,7 @@ class TrackTableModel(QAbstractTableModel):
     def columnCount(self, parent: QModelIndex | QPersistentModelIndex = QModelIndex()) -> int:
         if parent.isValid():
             return 0
-        return len(self.COLUMNS)
+        return len(self.COLUMN_KEYS)
 
     def headerData(
         self,
@@ -88,8 +110,8 @@ class TrackTableModel(QAbstractTableModel):
         role: int = Qt.ItemDataRole.DisplayRole,
     ) -> Any:
         if orientation == Qt.Orientation.Horizontal:
-            if role == Qt.ItemDataRole.DisplayRole and 0 <= section < len(self.COLUMNS):
-                return self.COLUMNS[section]
+            if role == Qt.ItemDataRole.DisplayRole and 0 <= section < len(self.COLUMN_KEYS):
+                return tr(self.COLUMN_KEYS[section])
             if role == Qt.ItemDataRole.ToolTipRole and section == self.COL_INDEX:
                 return (
                     "Порядковий номер треку в плейлисті YouTube Music. "
@@ -155,14 +177,14 @@ class TrackTableModel(QAbstractTableModel):
             if col == self.COL_PLAYLISTS:
                 pls = self._memberships.get(track.video_id, [])
                 if not pls:
-                    return "Без плейлиста"
+                    return tr("no_playlist_badge")
                 if len(pls) <= 2:
                     return ", ".join(pls)
                 return f"{pls[0]}, {pls[1]} (+{len(pls) - 2})"
             if col == self.COL_DURATION:
                 return track.duration or "—"
             if col == self.COL_STATUS:
-                return STATUS_LABELS.get(track.sync_state, track.sync_state.value)
+                return status_label(track.sync_state)
 
         if role == Qt.ItemDataRole.ToolTipRole:
             if col == self.COL_PLAYLISTS:
@@ -269,6 +291,9 @@ class TrackFilterProxyModel(QSortFilterProxyModel):
             (self._state_filter == "failed" and track.sync_state != TrackSyncState.FAILED)
             or (self._state_filter == "synced" and track.sync_state != TrackSyncState.SYNCED)
         ):
+            return False
+
+        if self._state_filter == "unavailable" and track.is_available:
             return False
 
         if self._state_filter in ("unassigned", "assigned"):

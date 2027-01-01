@@ -11,7 +11,8 @@ from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 from ytm_manager.domain.models import TrackSyncState
 from ytm_manager.ui.design.icons import icon
 from ytm_manager.ui.design.tokens import DesignTokens
-from ytm_manager.ui.models.track_model import MEMBERSHIP_ROLE, STATUS_LABELS, SYNC_STATE_ROLE
+from ytm_manager.ui.i18n import tr
+from ytm_manager.ui.models.track_model import MEMBERSHIP_ROLE, SYNC_STATE_ROLE, status_label
 
 
 class SyncStatusDelegate(QStyledItemDelegate):
@@ -93,14 +94,14 @@ class SyncStatusDelegate(QStyledItemDelegate):
             painter.drawText(
                 text_rect,
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                "Синхр.",
+                tr("st_synced"),
             )
             painter.restore()
             return
 
         # Exception / active states get crisp 6px tonal badges so changes pop immediately
         bg_hex, fg_hex = self._palette_for_state(state)
-        label = STATUS_LABELS.get(state, "Очікує")
+        label = status_label(state)
 
         font = QFont()
         font.setPointSizeF(self._tokens.typography.label_medium)
@@ -199,7 +200,7 @@ class PlaylistMembershipDelegate(QStyledItemDelegate):
         pad_x = self._tokens.space_2
 
         if not memberships:
-            label = "Без плейлиста"
+            label = tr("no_playlist_badge")
             font = QFont()
             font.setPointSizeF(self._tokens.typography.label_medium)
             font.setWeight(QFont.Weight.DemiBold)

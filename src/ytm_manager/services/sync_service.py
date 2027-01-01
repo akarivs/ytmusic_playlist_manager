@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from ytm_manager.domain.exceptions import ProviderError
+from ytm_manager.domain.exceptions import ProviderError, SessionExpiredError
 from ytm_manager.domain.models import (
     OperationStatus,
     OperationType,
@@ -32,6 +32,7 @@ class PushReport:
     total: int = 0
     accepted: int = 0
     failed: int = 0
+    session_expired: bool = False
 
 
 class SyncService:
@@ -121,6 +122,73 @@ class SyncService:
         self._repo.add_operation(op)
         return created
 
+    def edit_playlist_metadata(
+        self,
+        playlist_id: str,
+        title: str,
+        description: str = "",
+        privacy: str = "PRIVATE",
+    ) -> Playlist:
+        """Update playlist title, description, and privacy on YouTube Music."""
+        clean_title = title.strip()
+        if not clean_title:
+            raise ProviderError("Назва плейлиста не може бути порожньою.")
+
+        existing = self._repo.get_playlist(playlist_id)
+        updated = self._provider.edit_playlist_metadata(
+            playlist_id=playlist_id,
+            title=clean_title,
+            description=description.strip(),
+            privacy=privacy,
+        )
+        now = utc_now()
+        updated.last_synced_at = now
+        if existing is not None:
+            updated.track_count = existing.track_count
+        self._repo.upsert_playlists([updated], prune_missing=False)
+
+        op = SyncOperation(
+            op_id=SyncOperation.new_id(),
+            op_type=OperationType.EDIT_PLAYLIST,
+            status=OperationStatus.ACCEPTED,
+            source_playlist_id=playlist_id,
+            source_playlist_title=updated.title,
+            video_id="",
+            track_title=f"Плейлист «{updated.title}»",
+            created_at=now,
+            updated_at=now,
+            accepted_at=now,
+            attempts=1,
+            server_message="Оновлено метадані на сервері",
+        )
+        self._repo.add_operation(op)
+        return updated
+
+    def delete_playlist(self, playlist_id: str) -> str:
+        """Delete a playlist on YouTube Music and remove it from local cache."""
+        existing = self._repo.get_playlist(playlist_id)
+        title = existing.title if existing else playlist_id
+        self._provider.delete_playlist(playlist_id)
+        self._repo.delete_playlist(playlist_id)
+
+        now = utc_now()
+        op = SyncOperation(
+            op_id=SyncOperation.new_id(),
+            op_type=OperationType.DELETE_PLAYLIST,
+            status=OperationStatus.ACCEPTED,
+            source_playlist_id=playlist_id,
+            source_playlist_title=title,
+            video_id="",
+            track_title=f"Плейлист «{title}»",
+            created_at=now,
+            updated_at=now,
+            accepted_at=now,
+            attempts=1,
+            server_message="Видалено на сервері",
+        )
+        self._repo.add_operation(op)
+        return title
+
     def sort_playlist_on_server(
         self,
         playlist_id: str,
@@ -174,6 +242,7 @@ class SyncService:
         accepted = 0
         failed = 0
         processed = 0
+        session_expired = False
         affected_playlists: set[str] = set()
 
         # Group contiguous batchable ops (same type + same playlist) for API efficiency
@@ -181,14 +250,21 @@ class SyncService:
 
         for batch in batches:
             first = batch[0]
-            if first.op_type == OperationType.ADD_TRACK:
-                a, f = self._execute_add_batch(batch, affected_playlists)
-            elif first.op_type == OperationType.REMOVE_TRACK:
-                a, f = self._execute_remove_batch(batch, affected_playlists)
-            elif first.op_type == OperationType.MOVE_TRACK:
-                a, f = self._execute_move_op(first, affected_playlists)
-            else:
-                a, f = 0, 0
+            try:
+                if first.op_type == OperationType.ADD_TRACK:
+                    a, f = self._execute_add_batch(batch, affected_playlists)
+                elif first.op_type == OperationType.REMOVE_TRACK:
+                    a, f = self._execute_remove_batch(batch, affected_playlists)
+                elif first.op_type == OperationType.UNLIKE_TRACK:
+                    a, f = self._execute_unlike_batch(batch, affected_playlists)
+                elif first.op_type == OperationType.MOVE_TRACK:
+                    a, f = self._execute_move_op(first, affected_playlists)
+                else:
+                    a, f = 0, 0
+            except SessionExpiredError:
+                session_expired = True
+                failed += len(batch)
+                break
 
             accepted += a
             failed += f
@@ -210,8 +286,19 @@ class SyncService:
                 pl.last_synced_at = utc_now()
                 self._repo.upsert_playlists([pl], prune_missing=False)
 
-        logger.info("Push finished: total=%d accepted=%d failed=%d", total, accepted, failed)
-        return PushReport(total=total, accepted=accepted, failed=failed)
+        logger.info(
+            "Push finished: total=%d accepted=%d failed=%d session_expired=%s",
+            total,
+            accepted,
+            failed,
+            session_expired,
+        )
+        return PushReport(
+            total=total,
+            accepted=accepted,
+            failed=failed,
+            session_expired=session_expired,
+        )
 
     def _group_into_batches(self, ops: list[SyncOperation]) -> list[list[SyncOperation]]:
         batches: list[list[SyncOperation]] = []
@@ -288,6 +375,8 @@ class SyncService:
                 self._repo.update_operation(op)
                 if op.target_row_id:
                     self._repo.update_track_state(op.target_row_id, TrackSyncState.FAILED, err)
+            if isinstance(exc, SessionExpiredError):
+                raise
             return 0, len(ops)
 
     def _execute_remove_batch(
@@ -344,7 +433,49 @@ class SyncService:
                 self._repo.update_operation(op)
                 if op.source_row_id:
                     self._repo.update_track_state(op.source_row_id, TrackSyncState.FAILED, err)
+            if isinstance(exc, SessionExpiredError):
+                raise
             return 0, failed_count + len(valid_ops)
+
+    def _execute_unlike_batch(
+        self,
+        ops: list[SyncOperation],
+        affected_playlists: set[str],
+    ) -> tuple[int, int]:
+        source_pid = ops[0].source_playlist_id
+        affected_playlists.add(source_pid)
+
+        for op in ops:
+            op.status = OperationStatus.SYNCING
+            op.attempts += 1
+            op.error_message = None
+            self._repo.update_operation(op)
+            if op.source_row_id:
+                self._repo.update_track_state(op.source_row_id, TrackSyncState.SYNCING, None)
+
+        try:
+            self._provider.unlike_tracks([op.video_id for op in ops])
+            now = utc_now()
+            for op in ops:
+                if op.source_row_id:
+                    self._repo.delete_track(op.source_row_id)
+                op.status = OperationStatus.ACCEPTED
+                op.accepted_at = now
+                op.server_message = "Знято лайк на сервері"
+                self._repo.update_operation(op)
+            return len(ops), 0
+        except Exception as exc:
+            err = str(exc)
+            logger.error("Failed UNLIKE batch: %s", err)
+            for op in ops:
+                op.status = OperationStatus.FAILED
+                op.error_message = err
+                self._repo.update_operation(op)
+                if op.source_row_id:
+                    self._repo.update_track_state(op.source_row_id, TrackSyncState.FAILED, err)
+            if isinstance(exc, SessionExpiredError):
+                raise
+            return 0, len(ops)
 
     def _execute_move_op(
         self,
@@ -416,4 +547,6 @@ class SyncService:
                 self._repo.update_track_state(op.source_row_id, TrackSyncState.FAILED, err)
             if not op.add_completed and op.target_row_id and self._repo.get_track(op.target_row_id):
                 self._repo.update_track_state(op.target_row_id, TrackSyncState.FAILED, err)
+            if isinstance(exc, SessionExpiredError):
+                raise
             return 0, 1

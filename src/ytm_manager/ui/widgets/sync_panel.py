@@ -25,13 +25,17 @@ from ytm_manager.domain.models import (
 )
 from ytm_manager.ui.design.icons import icon
 from ytm_manager.ui.design.tokens import DesignTokens
+from ytm_manager.ui.i18n import get_language, tr
 
-OP_TYPE_LABELS: dict[OperationType, str] = {
-    OperationType.REMOVE_TRACK: "Видалення",
-    OperationType.ADD_TRACK: "Копіювання / Додавання",
-    OperationType.MOVE_TRACK: "Переміщення",
-    OperationType.CREATE_PLAYLIST: "Новий плейлист",
-    OperationType.SORT_PLAYLIST: "Сортування плейлиста",
+_OP_TYPE_KEYS: dict[OperationType, str] = {
+    OperationType.REMOVE_TRACK: "op_remove",
+    OperationType.UNLIKE_TRACK: "op_unlike",
+    OperationType.ADD_TRACK: "op_add",
+    OperationType.MOVE_TRACK: "op_move",
+    OperationType.CREATE_PLAYLIST: "op_create_pl",
+    OperationType.EDIT_PLAYLIST: "op_edit_pl",
+    OperationType.DELETE_PLAYLIST: "op_delete_pl",
+    OperationType.SORT_PLAYLIST: "op_sort_pl",
 }
 
 
@@ -68,25 +72,26 @@ class SyncActivityPanel(QFrame):
         self._root = QVBoxLayout(self)
         self._build_ui(auto_sync)
         self.apply_tokens(tokens)
+        self.retranslate_ui()
 
     def _build_ui(self, auto_sync: bool) -> None:
         layout = self._root
 
         header_row = QHBoxLayout()
-        title = QLabel("Статус синхронізації")
-        title.setObjectName("sectionTitle")
-        header_row.addWidget(title)
+        self._title_lbl = QLabel()
+        self._title_lbl.setObjectName("sectionTitle")
+        header_row.addWidget(self._title_lbl)
         header_row.addStretch(1)
         layout.addLayout(header_row)
 
         # Summary pills row
         pills_row = QHBoxLayout()
         pills_row.setSpacing(self._tokens.space_2)
-        self._pill_pending = QLabel("Очікує: 0")
+        self._pill_pending = QLabel()
         self._pill_pending.setObjectName("pillPending")
-        self._pill_accepted = QLabel("Прийнято: 0")
+        self._pill_accepted = QLabel()
         self._pill_accepted.setObjectName("pillSynced")
-        self._pill_failed = QLabel("Помилок: 0")
+        self._pill_failed = QLabel()
         self._pill_failed.setObjectName("pillFailed")
         pills_row.addWidget(self._pill_pending)
         pills_row.addWidget(self._pill_accepted)
@@ -95,12 +100,12 @@ class SyncActivityPanel(QFrame):
         layout.addLayout(pills_row)
 
         # Primary push CTA + auto-sync toggle
-        self._sync_btn = QPushButton("Синхронізувати зміни")
+        self._sync_btn = QPushButton()
         self._sync_btn.setObjectName("primaryButton")
         self._sync_btn.clicked.connect(self.sync_now_requested.emit)
         layout.addWidget(self._sync_btn)
 
-        self._auto_sync_cb = QCheckBox("Автосинхронізація на сервер")
+        self._auto_sync_cb = QCheckBox()
         self._auto_sync_cb.setChecked(auto_sync)
         self._auto_sync_cb.toggled.connect(self.auto_sync_toggled.emit)
         layout.addWidget(self._auto_sync_cb)
@@ -111,25 +116,25 @@ class SyncActivityPanel(QFrame):
         self._queue_scroll, self._queue_container = self._create_scroll_list()
         self._history_scroll, self._history_container = self._create_scroll_list()
 
-        self._tabs.addTab(self._queue_scroll, "Черга (0)")
-        self._tabs.addTab(self._history_scroll, "Підтверджено (0)")
+        self._tabs.addTab(self._queue_scroll, "")
+        self._tabs.addTab(self._history_scroll, "")
         layout.addWidget(self._tabs, 1)
 
         # Footer bulk controls
         footer = QHBoxLayout()
         footer.setSpacing(self._tokens.space_2)
 
-        self._retry_all_btn = QPushButton("Повторити помилки")
+        self._retry_all_btn = QPushButton()
         self._retry_all_btn.setObjectName("smallActionButton")
         self._retry_all_btn.clicked.connect(self.retry_all_requested.emit)
         footer.addWidget(self._retry_all_btn)
 
-        self._discard_all_btn = QPushButton("Скасувати чергу")
+        self._discard_all_btn = QPushButton()
         self._discard_all_btn.setObjectName("smallActionButton")
         self._discard_all_btn.clicked.connect(self.discard_all_requested.emit)
         footer.addWidget(self._discard_all_btn)
 
-        self._clear_hist_btn = QPushButton("Очистити журнал")
+        self._clear_hist_btn = QPushButton()
         self._clear_hist_btn.setObjectName("textButton")
         self._clear_hist_btn.clicked.connect(self.clear_history_requested.emit)
         footer.addWidget(self._clear_hist_btn)
@@ -152,6 +157,14 @@ class SyncActivityPanel(QFrame):
         scroll.setWidget(inner)
         return scroll, vbox
 
+    def retranslate_ui(self) -> None:
+        self._title_lbl.setText(tr("sync_title"))
+        self._auto_sync_cb.setText(tr("auto_sync_cb"))
+        self._retry_all_btn.setText(tr("retry_errors_btn"))
+        self._discard_all_btn.setText(tr("discard_queue_btn"))
+        self._clear_hist_btn.setText(tr("clear_history_btn"))
+        self.update_data(self._operations, self._summary)
+
     def apply_tokens(self, tokens: DesignTokens) -> None:
         self._tokens = tokens
         m = tokens.space_4
@@ -172,9 +185,9 @@ class SyncActivityPanel(QFrame):
         self._summary = summary
 
         pending_total = summary.pending + summary.syncing
-        self._pill_pending.setText(f"Очікує: {pending_total}")
-        self._pill_accepted.setText(f"Прийнято: {summary.accepted}")
-        self._pill_failed.setText(f"Помилок: {summary.failed}")
+        self._pill_pending.setText(tr("pill_pending", count=pending_total))
+        self._pill_accepted.setText(tr("pill_accepted", count=summary.accepted))
+        self._pill_failed.setText(tr("pill_failed", count=summary.failed))
         self._pill_failed.setVisible(summary.failed > 0)
 
         queue_statuses = (
@@ -185,8 +198,8 @@ class SyncActivityPanel(QFrame):
         queue_ops = [op for op in self._operations if op.status in queue_statuses]
         accepted_ops = [op for op in self._operations if op.status == OperationStatus.ACCEPTED]
 
-        self._tabs.setTabText(0, f"Черга ({len(queue_ops)})")
-        self._tabs.setTabText(1, f"Підтверджено ({len(accepted_ops)})")
+        self._tabs.setTabText(0, tr("tab_queue", count=len(queue_ops)))
+        self._tabs.setTabText(1, tr("tab_confirmed", count=len(accepted_ops)))
 
         self._refresh_buttons()
         self._rebuild_cards()
@@ -197,11 +210,11 @@ class SyncActivityPanel(QFrame):
         pending_count = self._summary.pending
         enabled = not self._busy and pending_count > 0
         if pending_count > 0:
-            self._sync_btn.setText(f"Синхронізувати зміни ({pending_count})")
+            self._sync_btn.setText(tr("sync_now_btn", count=pending_count))
             ic_color = c.on_primary if enabled else c.on_surface_variant
             self._sync_btn.setIcon(icon("cloud_upload", ic_color, ic_size))
         else:
-            self._sync_btn.setText("Усе синхронізовано")
+            self._sync_btn.setText(tr("all_synced_btn"))
             self._sync_btn.setIcon(icon("check", c.on_surface_variant, ic_size))
         self._sync_btn.setIconSize(QSize(ic_size, ic_size))
         self._sync_btn.setEnabled(enabled)
@@ -226,21 +239,11 @@ class SyncActivityPanel(QFrame):
         queue_ops = [op for op in self._operations if op.status in queue_statuses]
         accepted_ops = [op for op in self._operations if op.status == OperationStatus.ACCEPTED]
 
-        self._populate_container(
-            self._queue_container,
-            queue_ops,
-            empty_text=(
-                "Немає локальних змін у черзі.\n"
-                "Видаляйте або переміщайте треки — вони з'являться тут до відправки на сервер."
-            ),
-        )
+        self._populate_container(self._queue_container, queue_ops, empty_text=tr("queue_empty"))
         self._populate_container(
             self._history_container,
             accepted_ops,
-            empty_text=(
-                "Поки немає підтверджених змін за цю сесію.\n"
-                "Після синхронізації тут відображатиметься точний час прийняття сервером."
-            ),
+            empty_text=tr("history_empty"),
         )
 
     def _populate_container(
@@ -278,6 +281,7 @@ class SyncActivityPanel(QFrame):
 
     def _build_op_card(self, op: SyncOperation) -> QFrame:
         t = self._tokens
+        is_en = get_language().value == "en"
         card = QFrame()
         card.setObjectName("opCard")
         c_layout = QVBoxLayout(card)
@@ -288,23 +292,26 @@ class SyncActivityPanel(QFrame):
         top_row = QHBoxLayout()
         top_row.setSpacing(t.space_2)
 
-        type_lbl = QLabel(OP_TYPE_LABELS.get(op.op_type, op.op_type.value))
+        type_key = _OP_TYPE_KEYS.get(op.op_type)
+        type_lbl = QLabel(tr(type_key) if type_key else op.op_type.value)
         type_lbl.setObjectName("captionText")
         top_row.addWidget(type_lbl)
         top_row.addStretch(1)
 
         pill = QLabel()
         if op.status == OperationStatus.ACCEPTED:
-            pill.setText(f"Прийнято · {_fmt_local_time(op.accepted_at)}")
+            prefix = "Accepted" if is_en else "Прийнято"
+            pill.setText(f"{prefix} · {_fmt_local_time(op.accepted_at)}")
             pill.setObjectName("pillSynced")
         elif op.status == OperationStatus.SYNCING:
-            pill.setText("Відправка…")
+            pill.setText("Sending…" if is_en else "Відправка…")
             pill.setObjectName("pillSyncing")
         elif op.status == OperationStatus.FAILED:
-            pill.setText(f"Помилка (×{op.attempts})")
+            prefix = "Failed" if is_en else "Помилка"
+            pill.setText(f"{prefix} (×{op.attempts})")
             pill.setObjectName("pillFailed")
         else:
-            pill.setText("Очікує")
+            pill.setText("Pending" if is_en else "Очікує")
             pill.setObjectName("pillPending")
         top_row.addWidget(pill)
         c_layout.addLayout(top_row)
@@ -323,9 +330,19 @@ class SyncActivityPanel(QFrame):
         elif op.op_type == OperationType.MOVE_TRACK:
             detail_text = f"«{op.source_playlist_title}» → «{op.target_playlist_title}»"
         elif op.op_type == OperationType.ADD_TRACK:
-            detail_text = f"У плейлист «{op.target_playlist_title}»"
+            detail_text = (
+                f"To «{op.target_playlist_title}»"
+                if is_en
+                else f"У плейлист «{op.target_playlist_title}»"
+            )
+        elif op.op_type == OperationType.UNLIKE_TRACK:
+            detail_text = "Unlike from Liked Songs" if is_en else "Зняти лайк зі «Сподобалося»"
         else:
-            detail_text = f"Із плейлиста «{op.source_playlist_title}»"
+            detail_text = (
+                f"From «{op.source_playlist_title}»"
+                if is_en
+                else f"Із плейлиста «{op.source_playlist_title}»"
+            )
 
         if op.track_artists:
             detail_text = f"{op.track_artists} · {detail_text}"
@@ -352,7 +369,7 @@ class SyncActivityPanel(QFrame):
             btn_row.addStretch(1)
 
             if op.status == OperationStatus.FAILED:
-                retry_btn = QPushButton("Повторити")
+                retry_btn = QPushButton(tr("retry_btn"))
                 retry_btn.setObjectName("smallActionButton")
                 retry_btn.setEnabled(not self._busy)
                 retry_btn.clicked.connect(
@@ -360,7 +377,7 @@ class SyncActivityPanel(QFrame):
                 )
                 btn_row.addWidget(retry_btn)
 
-            discard_btn = QPushButton("Скасувати")
+            discard_btn = QPushButton(tr("cancel"))
             discard_btn.setObjectName("textButton")
             discard_btn.setEnabled(not self._busy)
             discard_btn.clicked.connect(

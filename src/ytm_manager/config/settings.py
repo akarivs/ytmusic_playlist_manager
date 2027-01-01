@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
@@ -14,17 +14,27 @@ class ThemeMode(StrEnum):
     DARK = "dark"
 
 
+class LanguageMode(StrEnum):
+    UK = "uk"
+    EN = "en"
+
+
 @dataclass
 class AppSettings:
-    """User-configurable runtime preferences persisted to JSON."""
+    """User-configurable runtime preferences and window layout persisted to JSON."""
 
     theme: ThemeMode = ThemeMode.LIGHT
+    language: LanguageMode = LanguageMode.UK
     ui_scale: float = 1.0  # Allowed: 1.0, 1.15, 1.25, 1.5
     auto_sync: bool = False
     demo_mode: bool = False
     auth_file: str = ""
     last_playlist_id: str = ""
     show_sync_drawer: bool = True
+    window_width: int = 0
+    window_height: int = 0
+    splitter_sizes: list[int] = field(default_factory=list)
+    column_widths: dict[str, int] = field(default_factory=dict)
 
     @property
     def data_dir(self) -> Path:
@@ -93,17 +103,46 @@ def load_settings(path: Path | None = None) -> AppSettings:
         theme_val = raw.get("theme", ThemeMode.LIGHT.value)
         valid_themes = {m.value for m in ThemeMode}
         theme = ThemeMode(theme_val) if theme_val in valid_themes else ThemeMode.LIGHT
+
+        lang_val = raw.get("language", LanguageMode.UK.value)
+        valid_langs = {m.value for m in LanguageMode}
+        language = LanguageMode(lang_val) if lang_val in valid_langs else LanguageMode.UK
+
         ui_scale = float(raw.get("ui_scale", 1.0))
         if ui_scale not in (1.0, 1.15, 1.25, 1.5):
             ui_scale = 1.0
+
+        splitter_raw = raw.get("splitter_sizes", [])
+        splitter_sizes = (
+            [int(v) for v in splitter_raw if isinstance(v, (int, float)) and int(v) > 0]
+            if isinstance(splitter_raw, list)
+            else []
+        )
+
+        col_raw = raw.get("column_widths", {})
+        column_widths = (
+            {
+                str(k): int(v)
+                for k, v in col_raw.items()
+                if isinstance(v, (int, float)) and int(v) >= 32
+            }
+            if isinstance(col_raw, dict)
+            else {}
+        )
+
         return AppSettings(
             theme=theme,
+            language=language,
             ui_scale=ui_scale,
             auto_sync=bool(raw.get("auto_sync", False)),
             demo_mode=bool(raw.get("demo_mode", False)),
             auth_file=str(raw.get("auth_file", "")),
             last_playlist_id=str(raw.get("last_playlist_id", "")),
             show_sync_drawer=bool(raw.get("show_sync_drawer", True)),
+            window_width=max(0, int(raw.get("window_width", 0))),
+            window_height=max(0, int(raw.get("window_height", 0))),
+            splitter_sizes=splitter_sizes,
+            column_widths=column_widths,
         )
     except (OSError, ValueError, TypeError):
         return AppSettings()
@@ -115,6 +154,7 @@ def save_settings(settings: AppSettings, path: Path | None = None) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     data = asdict(settings)
     data["theme"] = settings.theme.value
+    data["language"] = settings.language.value
     tmp_path = target.with_suffix(".tmp")
     tmp_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     tmp_path.replace(target)

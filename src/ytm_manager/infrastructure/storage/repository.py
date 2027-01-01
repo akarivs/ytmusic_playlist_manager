@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ytm_manager.domain.exceptions import StorageError
 from ytm_manager.domain.models import (
+    GlobalSearchHit,
     OperationStatus,
     OperationType,
     Playlist,
@@ -195,6 +196,20 @@ class PlaylistRepository:
                     tuple(keep_ids),
                 )
 
+    def delete_playlist(self, playlist_id: str) -> None:
+        """Delete a playlist and its cached tracks from SQLite."""
+        with self.transaction() as conn:
+            conn.execute(
+                """
+                UPDATE sync_operations
+                SET status = 'discarded'
+                WHERE status IN ('pending', 'failed')
+                  AND (source_playlist_id = ? OR target_playlist_id = ?)
+                """,
+                (playlist_id, playlist_id),
+            )
+            conn.execute("DELETE FROM playlists WHERE playlist_id = ?", (playlist_id,))
+
     def get_playlist(self, playlist_id: str) -> Playlist | None:
         with self._lock:
             row = self._conn.execute(
@@ -267,6 +282,49 @@ class PlaylistRepository:
                 (row_id,),
             ).fetchone()
             return self._row_to_track(row) if row else None
+
+    def get_active_video_ids(self, playlist_id: str) -> set[str]:
+        """Return set of video_ids currently in a playlist (excluding pending removals)."""
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT DISTINCT video_id
+                FROM tracks
+                WHERE playlist_id = ?
+                  AND sync_state != 'pending_remove'
+                """,
+                (playlist_id,),
+            ).fetchall()
+            return {str(r["video_id"]) for r in rows}
+
+    def search_all_tracks(self, query: str, limit: int = 400) -> list[GlobalSearchHit]:
+        """Search cached tracks across all playlists by title, artist, or album."""
+        q = query.strip().lower()
+        if not q:
+            return []
+        like_pattern = f"%{q}%"
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT t.*, p.title AS playlist_title, p.is_editable AS playlist_editable
+                FROM tracks t
+                JOIN playlists p ON p.playlist_id = t.playlist_id
+                WHERE LOWER(t.title) LIKE ?
+                   OR LOWER(t.artists) LIKE ?
+                   OR LOWER(t.album) LIKE ?
+                ORDER BY LOWER(p.title) ASC, t.position ASC
+                LIMIT ?
+                """,
+                (like_pattern, like_pattern, like_pattern, limit),
+            ).fetchall()
+            return [
+                GlobalSearchHit(
+                    track=self._row_to_track(r),
+                    playlist_title=str(r["playlist_title"]),
+                    playlist_editable=bool(r["playlist_editable"]),
+                )
+                for r in rows
+            ]
 
     def get_playlist_memberships(
         self,
@@ -371,7 +429,12 @@ class PlaylistRepository:
 
             for op in active_ops:
                 if (
-                    op.op_type in (OperationType.REMOVE_TRACK, OperationType.MOVE_TRACK)
+                    op.op_type
+                    in (
+                        OperationType.REMOVE_TRACK,
+                        OperationType.UNLIKE_TRACK,
+                        OperationType.MOVE_TRACK,
+                    )
                     and op.source_playlist_id == playlist_id
                 ):
                     if op.source_row_id:

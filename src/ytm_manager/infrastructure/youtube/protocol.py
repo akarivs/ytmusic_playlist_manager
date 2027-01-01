@@ -35,6 +35,10 @@ class MusicProvider(Protocol):
         """Remove tracks identified by (video_id, set_video_id) tuples. Returns server status."""
         ...
 
+    def unlike_tracks(self, video_ids: list[str]) -> str:
+        """Remove like rating (INDIFFERENT) from tracks in Liked Songs (LM)."""
+        ...
+
     def create_playlist(
         self,
         title: str,
@@ -42,6 +46,20 @@ class MusicProvider(Protocol):
         privacy: str = "PRIVATE",
     ) -> Playlist:
         """Create a new playlist on the server and return its metadata."""
+        ...
+
+    def edit_playlist_metadata(
+        self,
+        playlist_id: str,
+        title: str,
+        description: str = "",
+        privacy: str = "PRIVATE",
+    ) -> Playlist:
+        """Update title, description, and privacy of an existing playlist."""
+        ...
+
+    def delete_playlist(self, playlist_id: str) -> str:
+        """Permanently delete a user-owned playlist on the server."""
         ...
 
     def set_playlist_sort_order(

@@ -28,8 +28,11 @@ class OperationType(StrEnum):
 
     ADD_TRACK = "add_track"
     REMOVE_TRACK = "remove_track"
+    UNLIKE_TRACK = "unlike_track"
     MOVE_TRACK = "move_track"
     CREATE_PLAYLIST = "create_playlist"
+    EDIT_PLAYLIST = "edit_playlist"
+    DELETE_PLAYLIST = "delete_playlist"
     SORT_PLAYLIST = "sort_playlist"
 
 
@@ -145,3 +148,12 @@ class SyncSummary:
     @property
     def needs_attention(self) -> int:
         return self.pending + self.failed
+
+
+@dataclass(frozen=True)
+class GlobalSearchHit:
+    """Single cross-playlist search match returned from the local SQLite cache."""
+
+    track: PlaylistTrack
+    playlist_title: str
+    playlist_editable: bool
