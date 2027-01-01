@@ -1,9 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for YTM Playlist Studio (Linux AppImage onedir & Windows single-file EXE)."""
+"""PyInstaller spec for YTM Playlist Studio (Linux AppImage & Windows portable onedir bundle)."""
 
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files
 
@@ -43,6 +44,22 @@ a = Analysis(
     excludes=["tkinter", "unittest", "test"],
     noarchive=False,
 )
+
+if sys.platform == "win32":
+    # Force QtNetwork on Windows to use the native SChannel TLS plugin (qschannelbackend.dll)
+    # instead of qopensslbackend.dll, which dynamically probes libssl-3-x64.dll / libcrypto-3-x64.dll
+    # and can clash with different OpenSSL 3.x versions installed in C:\Windows\System32.
+    # Python's own _ssl extension uses libssl-3.dll / libcrypto-3.dll and remains unaffected.
+    _win_excluded_dlls = {
+        "qopensslbackend.dll",
+        "libssl-3-x64.dll",
+        "libcrypto-3-x64.dll",
+    }
+    a.binaries = [
+        entry
+        for entry in a.binaries
+        if Path(entry[0]).name.lower() not in _win_excluded_dlls
+    ]
 
 pyz = PYZ(a.pure)
 

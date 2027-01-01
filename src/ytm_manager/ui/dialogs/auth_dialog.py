@@ -1,13 +1,9 @@
-"""YouTube Music authentication wizard (Embedded Login, Browser Headers/Fetch, JSON, or Demo)."""
+"""YouTube Music authentication wizard (Browser Headers/Fetch/cURL, JSON file, or Demo)."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QCloseEvent
-from PySide6.QtNetwork import QNetworkCookie
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
@@ -27,15 +23,9 @@ from ytm_manager.domain.exceptions import AuthError
 from ytm_manager.i18n import tr
 from ytm_manager.infrastructure.youtube.auth import (
     create_browser_auth_file,
-    create_browser_auth_from_cookies,
     validate_auth_file,
 )
 from ytm_manager.ui.design.tokens import DesignTokens
-
-_DESKTOP_CHROME_UA = (
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-)
 
 
 class AuthDialog(QDialog):
@@ -46,24 +36,17 @@ class AuthDialog(QDialog):
         tokens: DesignTokens,
         default_auth_path: Path,
         current_auth_path: str = "",
-        web_profile_dir: Path | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._tokens = tokens
         self._default_auth_path = default_auth_path
-        self._web_profile_dir = web_profile_dir
-        self._captured_cookies: dict[str, str] = {}
-        self._web_initialized = False
-        self._web_profile: Any = None
-        self._web_page: Any = None
-        self._web_view: Any = None
 
         self.selected_auth_path: Path | None = None
         self.use_demo_mode: bool = False
 
         self.setWindowTitle(tr("dialog.auth.window_title"))
-        self.setMinimumSize(tokens.px(740), tokens.px(600))
+        self.setMinimumSize(tokens.px(740), tokens.px(560))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(tokens.space_6, tokens.space_6, tokens.space_6, tokens.space_6)
@@ -80,17 +63,10 @@ class AuthDialog(QDialog):
 
         self._tabs = QTabWidget()
         self._tabs.addTab(self._build_headers_tab(), tr("dialog.auth.tab_headers"))
-        self._embedded_tab_index = -1
-        if web_profile_dir is not None:
-            self._embedded_tab_index = self._tabs.addTab(
-                self._build_embedded_login_tab(),
-                tr("dialog.auth.tab_embedded"),
-            )
-        self._file_tab_index = self._tabs.addTab(
+        self._tabs.addTab(
             self._build_file_tab(current_auth_path),
             tr("dialog.auth.tab_file"),
         )
-        self._tabs.currentChanged.connect(self._on_tab_changed)
         layout.addWidget(self._tabs, 1)
 
         footer = QHBoxLayout()
@@ -138,95 +114,6 @@ class AuthDialog(QDialog):
         vbox.addWidget(self._headers_edit, 1)
         return tab
 
-    def _build_embedded_login_tab(self) -> QWidget:
-        t = self._tokens
-        tab = QWidget()
-        self._embedded_layout = QVBoxLayout(tab)
-        self._embedded_layout.setContentsMargins(0, t.space_3, 0, 0)
-        self._embedded_layout.setSpacing(t.space_2)
-
-        top_row = QHBoxLayout()
-        top_row.setSpacing(t.space_2)
-
-        self._web_status_pill = QLabel(tr("dialog.auth.web_waiting"))
-        self._web_status_pill.setObjectName("pillPending")
-        top_row.addWidget(self._web_status_pill)
-
-        note = QLabel(tr("dialog.auth.web_note"))
-        note.setObjectName("captionText")
-        note.setWordWrap(True)
-        top_row.addWidget(note, 1)
-
-        self._embedded_layout.addLayout(top_row)
-
-        self._web_host = QFrame()
-        self._web_host.setObjectName("surfaceCard")
-        self._web_host_layout = QVBoxLayout(self._web_host)
-        self._web_host_layout.setContentsMargins(1, 1, 1, 1)
-        self._embedded_layout.addWidget(self._web_host, 1)
-        return tab
-
-    def _ensure_embedded_browser(self) -> None:
-        if self._web_initialized or self._web_profile_dir is None:
-            return
-        self._web_initialized = True
-
-        from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
-        from PySide6.QtWebEngineWidgets import QWebEngineView
-
-        self._web_profile_dir.mkdir(parents=True, exist_ok=True)
-        self._web_profile = QWebEngineProfile("ytm_studio_web_player", self)
-        self._web_profile.setPersistentStoragePath(str(self._web_profile_dir))
-        self._web_profile.setCachePath(str(self._web_profile_dir / "cache"))
-        self._web_profile.setHttpUserAgent(_DESKTOP_CHROME_UA)
-
-        store = self._web_profile.cookieStore()
-        store.cookieAdded.connect(self._on_cookie_added)
-        store.loadAllCookies()
-
-        self._web_view = QWebEngineView(self._web_host)
-        self._web_page = QWebEnginePage(self._web_profile, self._web_view)
-        self._web_page.settings().setAttribute(
-            QWebEngineSettings.WebAttribute.LocalStorageEnabled,
-            True,
-        )
-        self._web_view.setPage(self._web_page)
-        self._web_host_layout.addWidget(self._web_view)
-        self._web_view.setUrl(QUrl("https://music.youtube.com"))
-
-    def _on_tab_changed(self, index: int) -> None:
-        if index == self._embedded_tab_index:
-            self._ensure_embedded_browser()
-
-    def _on_cookie_added(self, cookie: QNetworkCookie) -> None:
-        domain = cookie.domain().lower()
-        if "youtube.com" not in domain:
-            return
-        name = bytes(cookie.name()).decode("utf-8", errors="ignore").strip()
-        value = bytes(cookie.value()).decode("utf-8", errors="ignore").strip()
-        if not name or not value:
-            return
-        self._captured_cookies[name] = value
-        self._update_web_auth_status()
-
-    def _has_valid_web_session(self) -> bool:
-        has_sapisid = bool(
-            self._captured_cookies.get("SAPISID")
-            or self._captured_cookies.get("__Secure-3PAPISID")
-        )
-        has_sid = bool(
-            self._captured_cookies.get("SID")
-            or self._captured_cookies.get("__Secure-3PSID")
-        )
-        return has_sapisid and has_sid
-
-    def _update_web_auth_status(self) -> None:
-        if self._has_valid_web_session():
-            self._web_status_pill.setText(tr("dialog.auth.web_ready"))
-            self._web_status_pill.setObjectName("pillSynced")
-            self._web_status_pill.style().unpolish(self._web_status_pill)
-            self._web_status_pill.style().polish(self._web_status_pill)
-
     def _build_file_tab(self, current_path: str) -> QWidget:
         t = self._tokens
         tab = QWidget()
@@ -265,7 +152,6 @@ class AuthDialog(QDialog):
     def _on_demo(self) -> None:
         self.use_demo_mode = True
         self.selected_auth_path = None
-        self._cleanup_web()
         self.accept()
 
     def _on_connect(self) -> None:
@@ -275,12 +161,6 @@ class AuthDialog(QDialog):
                 raw_headers = self._headers_edit.toPlainText()
                 saved = create_browser_auth_file(raw_headers, self._default_auth_path)
                 self.selected_auth_path = saved
-            elif idx == self._embedded_tab_index:
-                saved = create_browser_auth_from_cookies(
-                    self._captured_cookies,
-                    self._default_auth_path,
-                )
-                self.selected_auth_path = saved
             else:
                 path_text = self._file_input.text().strip()
                 if not path_text:
@@ -289,22 +169,6 @@ class AuthDialog(QDialog):
                 validate_auth_file(auth_path)
                 self.selected_auth_path = auth_path
             self.use_demo_mode = False
-            self._cleanup_web()
             self.accept()
         except AuthError as exc:
             QMessageBox.warning(self, tr("common.auth_error"), str(exc))
-
-    def _cleanup_web(self) -> None:
-        if self._web_view is not None and self._web_page is not None:
-            self._web_view.setUrl(QUrl("about:blank"))
-            self._web_view.setPage(None)
-            self._web_page.deleteLater()
-            self._web_page = None
-
-    def reject(self) -> None:
-        self._cleanup_web()
-        super().reject()
-
-    def closeEvent(self, event: QCloseEvent) -> None:
-        self._cleanup_web()
-        super().closeEvent(event)

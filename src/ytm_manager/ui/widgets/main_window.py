@@ -744,7 +744,6 @@ class MainWindow(QMainWindow):
             tokens=self._tokens,
             default_auth_path=self._settings.default_auth_path,
             current_auth_path=self._settings.auth_file,
-            web_profile_dir=self._settings.web_profile_dir,
             parent=self,
         )
         if dlg.exec() != AuthDialog.DialogCode.Accepted:

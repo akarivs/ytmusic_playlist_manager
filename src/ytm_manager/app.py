@@ -83,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Critical for crisp fractional scaling on 4K / HiDPI Linux, Windows, and macOS displays
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
-    if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+    if sys.platform == "linux" and os.environ.get("QT_QPA_PLATFORM") != "offscreen":
         try:
             from PySide6.QtQuick import QQuickWindow, QSGRendererInterface
 

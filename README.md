@@ -47,15 +47,14 @@ python run.py --demo
 
 ## Connecting Your YouTube Music Account
 
-Credentials are stored locally at `~/.config/ytm_playlist_studio/browser.json` with `0600` permissions (never committed to Git). The connection dialog supports three methods:
+Credentials are stored locally at `~/.config/ytm_playlist_studio/browser.json` with `0600` permissions (never committed to Git). The connection dialog supports two methods:
 
 1. **Copy as fetch (Node.js) / Copy as cURL (bash) / Request Headers** *(recommended)*:
    - Open `music.youtube.com` in Chrome or Firefox while signed in.
    - Press `F12` → **Network** → filter by `browse`.
    - Click **Library** (or any playlist) inside YouTube Music so a `POST browse` request appears.
    - Right-click the `browse` request → **Copy → Copy as fetch (Node.js)** (or **Copy as cURL (bash)** in Chrome, or **Copy Request Headers** in Firefox) and paste it into the dialog.
-2. **Embedded sign-in tab**: Sign into `music.youtube.com` directly inside the dialog's embedded browser tab; YouTube session cookies are captured automatically. *(Note: Google may occasionally block embedded WebView logins depending on account security settings—use Method 1 if that occurs.)*
-3. **Existing auth file**: Select an existing `browser.json` or `oauth.json` created by `ytmusicapi`.
+2. **Existing auth file**: Select an existing `browser.json` or `oauth.json` created by `ytmusicapi`.
 
 ---
 
@@ -110,17 +109,17 @@ QT_QPA_PLATFORM=offscreen .venv/bin/pytest -v
 
 ---
 
-## Building & Releases (Linux AppImage & Windows EXE)
+## Building & Releases (Linux AppImage & Windows Portable ZIP)
 
-GitHub Actions automatically builds both **Linux `x86_64` AppImage** and **Windows `x64` standalone `.exe`** binaries:
+GitHub Actions automatically builds both **Linux `x86_64` AppImage** and **Windows `x64` portable `.zip` (`onedir`)** packages:
 
 - **Automatic release on tag push**:
   ```bash
   git tag v0.2.0
   git push origin v0.2.0
   ```
-  Triggers [release.yml](.github/workflows/release.yml), runs `ruff` + `pytest`, builds both binaries, generates `SHA256SUMS.txt`, and publishes a GitHub Release automatically.
-- **Manual build**: Open **Actions → Build & Release (AppImage + Windows EXE) → Run workflow** to build downloadable artifacts (and optionally create a GitHub Release).
+  Triggers [release.yml](.github/workflows/release.yml), runs `ruff` + `pytest`, builds both packages, generates `SHA256SUMS.txt`, and publishes a GitHub Release automatically.
+- **Manual build**: Open **Actions → Build & Release (AppImage + Windows Portable ZIP) → Run workflow** to build downloadable artifacts (and optionally create a GitHub Release).
 - **Local Linux AppImage build**:
   ```bash
   pip install pyinstaller
