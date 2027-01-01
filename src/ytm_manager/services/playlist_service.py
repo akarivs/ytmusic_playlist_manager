@@ -221,6 +221,7 @@ class PlaylistService:
                 album=track.album,
                 duration=track.duration,
                 duration_seconds=track.duration_seconds,
+                thumbnail_url=track.thumbnail_url,
                 is_available=track.is_available,
                 sync_state=TrackSyncState.PENDING_ADD,
                 updated_at=utc_now(),
@@ -314,6 +315,7 @@ class PlaylistService:
                     album=track.album,
                     duration=track.duration,
                     duration_seconds=track.duration_seconds,
+                    thumbnail_url=track.thumbnail_url,
                     is_available=track.is_available,
                     sync_state=TrackSyncState.PENDING_ADD,
                 )
@@ -349,6 +351,7 @@ class PlaylistService:
                 album=track.album,
                 duration=track.duration,
                 duration_seconds=track.duration_seconds,
+                thumbnail_url=track.thumbnail_url,
                 is_available=track.is_available,
                 sync_state=TrackSyncState.PENDING_ADD,
                 updated_at=utc_now(),

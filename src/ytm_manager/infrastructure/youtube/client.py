@@ -158,6 +158,13 @@ class YTMusicProvider:
             album = str(album_obj.get("name", "")).strip() if isinstance(album_obj, dict) else ""
             duration = str(item.get("duration") or "").strip()
             duration_seconds = _parse_duration_seconds(duration, item.get("duration_seconds"))
+            thumbs = item.get("thumbnails") or []
+            thumb_url = ""
+            if isinstance(thumbs, list):
+                for entry in thumbs:
+                    if isinstance(entry, dict) and entry.get("url"):
+                        thumb_url = str(entry["url"]).strip()
+                        break
 
             row_id = PlaylistTrack.build_row_id(
                 playlist_id=playlist_id,
@@ -177,6 +184,7 @@ class YTMusicProvider:
                     album=album,
                     duration=duration,
                     duration_seconds=duration_seconds,
+                    thumbnail_url=thumb_url,
                     is_available=bool(item.get("isAvailable", True)),
                     sync_state=TrackSyncState.SYNCED,
                     updated_at=now,

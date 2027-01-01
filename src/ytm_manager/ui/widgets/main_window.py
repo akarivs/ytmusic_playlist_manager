@@ -26,7 +26,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSplitter,
-    QStatusBar,
     QTableView,
     QVBoxLayout,
     QWidget,
@@ -52,9 +51,11 @@ from ytm_manager.services.sync_service import PushReport, SyncService
 from ytm_manager.ui.delegates.status_delegate import (
     PlaylistMembershipDelegate,
     SyncStatusDelegate,
+    TrackTitleDelegate,
 )
 from ytm_manager.ui.design.icons import icon
 from ytm_manager.ui.design.stylesheet import build_stylesheet
+from ytm_manager.ui.design.thumbnail_cache import ThumbnailCache
 from ytm_manager.ui.design.tokens import DesignTokens, get_tokens
 from ytm_manager.ui.dialogs.artists_dialog import ArtistsDialog
 from ytm_manager.ui.dialogs.auth_dialog import AuthDialog
@@ -76,6 +77,7 @@ from ytm_manager.ui.models.track_model import (
 from ytm_manager.ui.widgets.elided_label import ElidedLabel
 from ytm_manager.ui.widgets.sidebar import PlaylistSidebar
 from ytm_manager.ui.widgets.sync_panel import SyncActivityPanel
+from ytm_manager.ui.widgets.toast_overlay import ToastOverlay
 from ytm_manager.ui.workers import BackgroundTaskManager
 
 logger = logging.getLogger(__name__)
@@ -205,9 +207,7 @@ class MainWindow(QMainWindow):
         root_vbox.addWidget(self._splitter, 1)
         self.setCentralWidget(root_widget)
 
-        self._status_bar = QStatusBar()
-        self.setStatusBar(self._status_bar)
-        self._status_bar.showMessage(tr("common.ready"))
+        self._status_bar = ToastOverlay(self._tokens, self._center_workspace)
 
     def _build_center_workspace(self) -> QWidget:
         t = self._tokens
@@ -240,6 +240,7 @@ class MainWindow(QMainWindow):
         self._header_layout.addWidget(self._sort_btn)
 
         self._refresh_pl_btn = QPushButton()
+        self._refresh_pl_btn.setObjectName("outlinedIconButton")
         self._refresh_pl_btn.clicked.connect(self._on_refresh_current_playlist)
         self._header_layout.addWidget(self._refresh_pl_btn)
 
@@ -351,16 +352,25 @@ class MainWindow(QMainWindow):
         self._proxy_model = TrackFilterProxyModel(self)
         self._proxy_model.setSourceModel(self._track_model)
 
+        self._thumb_cache = ThumbnailCache(self._settings.thumbnail_cache_dir, self)
+        self._title_delegate = TrackTitleDelegate(
+            self._tokens,
+            self._thumb_cache,
+            show_thumbnails=self._settings.show_thumbnails,
+            parent=self,
+        )
         self._membership_delegate = PlaylistMembershipDelegate(self._tokens, self)
         self._status_delegate = SyncStatusDelegate(self._tokens, self)
 
         self._table = QTableView()
         self._table.setObjectName("trackTable")
         self._table.setModel(self._proxy_model)
+        self._table.setItemDelegateForColumn(TrackTableModel.COL_TITLE, self._title_delegate)
         self._table.setItemDelegateForColumn(
             TrackTableModel.COL_PLAYLISTS, self._membership_delegate
         )
         self._table.setItemDelegateForColumn(TrackTableModel.COL_STATUS, self._status_delegate)
+        self._thumb_cache.thumbnail_ready.connect(lambda _u: self._table.viewport().update())
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self._table.setAlternatingRowColors(False)
@@ -544,7 +554,7 @@ class MainWindow(QMainWindow):
         self._demo_banner_lbl.setText(tr("demo.banner"))
         self._connect_real_btn.setText(tr("common.connect_ytm"))
         self._sort_btn.setText(tr("header.sort"))
-        self._refresh_pl_btn.setText(tr("common.refresh"))
+        self._refresh_pl_btn.setToolTip(tr("header.refresh_playlist_tip"))
         self._ru_filter_btn.setText(tr("header.ru_filter"))
         self._tools_btn.setText(tr("header.tools"))
         self._toggle_drawer_btn.setToolTip(tr("header.drawer_tip"))
@@ -639,8 +649,10 @@ class MainWindow(QMainWindow):
         self._table.setColumnWidth(TrackTableModel.COL_STATUS, tokens.px(132))
 
         self._track_model.set_tokens(tokens)
+        self._title_delegate.set_tokens(tokens)
         self._membership_delegate.set_tokens(tokens)
         self._status_delegate.set_tokens(tokens)
+        self._status_bar.apply_tokens(tokens)
         self._center_workspace.setMinimumWidth(tokens.px(540))
         self._track_search.setMinimumWidth(tokens.px(120))
         self._playlist_title_lbl.setMinimumWidth(tokens.px(96))
@@ -684,6 +696,12 @@ class MainWindow(QMainWindow):
         self._sync_panel.setVisible(visible)
         self._settings.show_sync_drawer = visible
         save_settings(self._settings)
+
+    def _on_toggle_thumbnails(self, enabled: bool) -> None:
+        self._settings.show_thumbnails = enabled
+        save_settings(self._settings)
+        self._title_delegate.set_show_thumbnails(enabled)
+        self._table.viewport().update()
 
     def _on_auto_sync_toggled(self, enabled: bool) -> None:
         self._settings.auto_sync = enabled
@@ -1050,6 +1068,14 @@ class MainWindow(QMainWindow):
         act_search = QAction(tr("menu.tools.global_search"), self)
         act_search.triggered.connect(self._on_open_global_search)
         menu.addAction(act_search)
+
+        menu.addSeparator()
+
+        act_thumbs = QAction(tr("menu.tools.show_thumbnails"), self)
+        act_thumbs.setCheckable(True)
+        act_thumbs.setChecked(self._settings.show_thumbnails)
+        act_thumbs.toggled.connect(self._on_toggle_thumbnails)
+        menu.addAction(act_thumbs)
 
         menu.addSeparator()
 
@@ -1601,11 +1627,13 @@ class MainWindow(QMainWindow):
             self._progress_bar.setRange(0, 0)
             self._loading_progress_bar.setRange(0, 0)
             if message:
-                self._status_bar.showMessage(message)
+                self._status_bar.showMessage(message, persistent=True)
                 self._loading_step_lbl.setText(message)
             if not has_data:
                 self._playlist_title_lbl.setText(tr("header.loading_playlists"))
                 self._playlist_meta_lbl.setText(tr("header.fetching_server"))
+        else:
+            self._status_bar.clear()
         self._update_selection_bar()
 
     def _on_worker_progress(self, current: int, total: int, message: str) -> None:
@@ -1617,7 +1645,7 @@ class MainWindow(QMainWindow):
         else:
             self._progress_bar.setRange(0, 0)
             self._loading_progress_bar.setRange(0, 0)
-        self._status_bar.showMessage(message)
+        self._status_bar.showMessage(message, persistent=True)
         self._loading_step_lbl.setText(message)
         self._reload_sync_panel()
 

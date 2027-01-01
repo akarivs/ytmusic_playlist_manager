@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ytm_manager.ui.design.icons import checkmark_svg_url
+from ytm_manager.ui.design.icons import checkmark_svg_url, chevron_down_svg_url
 from ytm_manager.ui.design.tokens import DesignTokens
 
 
@@ -11,6 +11,7 @@ def build_stylesheet(t: DesignTokens) -> str:
     c = t.colors
     ty = t.typography
     check_svg = checkmark_svg_url(c.on_primary)
+    chevron_svg = chevron_down_svg_url(c.on_surface_variant)
 
     return f"""
 /* ==================== Global Base ==================== */
@@ -338,8 +339,16 @@ QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus {{
 }}
 
 QComboBox::drop-down {{
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
     border: none;
     width: {t.px(24)}px;
+}}
+
+QComboBox::down-arrow {{
+    image: url("{chevron_svg}");
+    width: {t.px(14)}px;
+    height: {t.px(14)}px;
 }}
 
 QComboBox QAbstractItemView {{
@@ -498,11 +507,17 @@ QProgressBar::chunk {{
     border-radius: {t.px(3)}px;
 }}
 
-QStatusBar {{
-    background-color: {c.surface_container_low};
-    border-top: 1px solid {c.outline_variant};
-    color: {c.on_surface_variant};
+QFrame#toastOverlay {{
+    background-color: {c.on_surface};
+    border: 1px solid {c.outline_variant};
+    border-radius: {t.radius_md}px;
+}}
+
+QLabel#toastLabel {{
+    color: {c.surface};
     font-size: {ty.label_medium}pt;
+    font-weight: 500;
+    background-color: transparent;
 }}
 
 QSplitter::handle {{

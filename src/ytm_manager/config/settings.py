@@ -31,6 +31,7 @@ class AppSettings:
     auth_file: str = ""
     last_playlist_id: str = ""
     show_sync_drawer: bool = True
+    show_thumbnails: bool = True
     window_width: int = 0
     window_height: int = 0
     splitter_sizes: list[int] = field(default_factory=list)
@@ -61,6 +62,12 @@ class AppSettings:
     @property
     def web_profile_dir(self) -> Path:
         path = self.data_dir / "web_profile"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def thumbnail_cache_dir(self) -> Path:
+        path = self.data_dir / "thumbnails"
         path.mkdir(parents=True, exist_ok=True)
         return path
 
@@ -139,6 +146,7 @@ def load_settings(path: Path | None = None) -> AppSettings:
             auth_file=str(raw.get("auth_file", "")),
             last_playlist_id=str(raw.get("last_playlist_id", "")),
             show_sync_drawer=bool(raw.get("show_sync_drawer", True)),
+            show_thumbnails=bool(raw.get("show_thumbnails", True)),
             window_width=max(0, int(raw.get("window_width", 0))),
             window_height=max(0, int(raw.get("window_height", 0))),
             splitter_sizes=splitter_sizes,

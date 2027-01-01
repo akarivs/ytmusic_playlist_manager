@@ -86,6 +86,7 @@ class PlaylistTrack:
     duration_seconds: int = 0
     position: int = 0
     set_video_id: str | None = None
+    thumbnail_url: str = ""
     is_available: bool = True
     sync_state: TrackSyncState = TrackSyncState.SYNCED
     last_error: str | None = None

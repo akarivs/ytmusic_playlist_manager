@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS tracks (
     album TEXT NOT NULL DEFAULT '',
     duration TEXT NOT NULL DEFAULT '',
     duration_seconds INTEGER NOT NULL DEFAULT 0,
+    thumbnail_url TEXT NOT NULL DEFAULT '',
     is_available INTEGER NOT NULL DEFAULT 1,
     sync_state TEXT NOT NULL DEFAULT 'synced',
     last_error TEXT,
@@ -121,9 +122,21 @@ class PlaylistRepository:
             if self._db_path != ":memory:":
                 self._conn.execute("PRAGMA journal_mode = WAL;")
             self._conn.executescript(SCHEMA_SQL)
+            self._run_migrations()
             self._conn.commit()
         except sqlite3.Error as exc:
             raise StorageError(f"Failed to initialize SQLite database: {exc}") from exc
+
+    def _run_migrations(self) -> None:
+        """Apply idempotent schema upgrades for existing user databases."""
+        cols = {
+            str(row["name"])
+            for row in self._conn.execute("PRAGMA table_info(tracks)").fetchall()
+        }
+        if "thumbnail_url" not in cols:
+            self._conn.execute(
+                "ALTER TABLE tracks ADD COLUMN thumbnail_url TEXT NOT NULL DEFAULT ''"
+            )
 
     def close(self) -> None:
         with self._lock:
@@ -535,8 +548,8 @@ class PlaylistRepository:
             INSERT OR REPLACE INTO tracks (
                 row_id, playlist_id, video_id, set_video_id, position,
                 title, artists, album, duration, duration_seconds,
-                is_available, sync_state, last_error, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                thumbnail_url, is_available, sync_state, last_error, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 track.row_id,
@@ -549,6 +562,7 @@ class PlaylistRepository:
                 track.album,
                 track.duration,
                 track.duration_seconds,
+                track.thumbnail_url,
                 int(track.is_available),
                 track.sync_state.value,
                 track.last_error,
@@ -724,6 +738,7 @@ class PlaylistRepository:
             album=row["album"],
             duration=row["duration"],
             duration_seconds=int(row["duration_seconds"]),
+            thumbnail_url=str(row["thumbnail_url"] or ""),
             is_available=bool(row["is_available"]),
             sync_state=TrackSyncState(row["sync_state"]),
             last_error=row["last_error"],

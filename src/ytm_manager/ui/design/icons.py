@@ -130,6 +130,11 @@ _SVG_PATHS: dict[str, str] = {
         '<line x1="4" y1="17" x2="20" y2="17"/>'
         '<circle cx="10" cy="17" r="2"/>'
     ),
+    "music_note": (
+        '<path d="M9 18V6l10-2v12"/>'
+        '<circle cx="6.5" cy="18" r="2.5"/>'
+        '<circle cx="16.5" cy="16" r="2.5"/>'
+    ),
 }
 
 
@@ -177,6 +182,23 @@ def checkmark_svg_url(color: str) -> str:
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18" fill="none">'
         f'<path d="M4 9.3L7.3 12.6L14 5.6" stroke="{color}" stroke-width="2.2" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+        "</svg>"
+    )
+    svg_path.write_text(svg, encoding="utf-8")
+    return svg_path.as_posix()
+
+
+@lru_cache(maxsize=16)
+def chevron_down_svg_url(color: str) -> str:
+    """Write a crisp downward chevron SVG for QComboBox dropdown indicators."""
+    safe_color = color.lstrip("#").replace("/", "_")
+    cache_dir = Path(tempfile.gettempdir()) / "ytm_playlist_studio_icons"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    svg_path = cache_dir / f"chevron_down_{safe_color}.svg"
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none">'
+        f'<path d="M4.2 6.2L8 10L11.8 6.2" stroke="{color}" stroke-width="1.8" '
         'stroke-linecap="round" stroke-linejoin="round"/>'
         "</svg>"
     )

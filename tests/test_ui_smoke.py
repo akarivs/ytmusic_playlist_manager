@@ -325,3 +325,45 @@ def test_checkboxes_have_checkmark_svg_and_toggle_on_first_click(qapp: QApplicat
     lst.mousePressEvent(press)
     assert item.checkState() == Qt.CheckState.Checked
     lst.close()
+
+
+def test_toast_overlay_chevron_and_thumbnail_toggle(
+    qapp: QApplication,
+    repo: PlaylistRepository,
+) -> None:
+    from ytm_manager.ui.design.icons import chevron_down_svg_url
+
+    provider = DemoMusicProvider(latency_sec=0.0)
+    SyncService(repo, provider).pull_all()
+
+    settings = AppSettings(
+        demo_mode=True,
+        theme=ThemeMode.LIGHT,
+        language=LanguageMode.UK,
+        last_playlist_id="PL_FOCUS_DEEP",
+    )
+    window = MainWindow(settings=settings, repository=repo, provider=provider)
+    window.resize(1440, 880)
+    window.show()
+    qapp.processEvents()
+
+    # No legacy QStatusBar; floating ToastOverlay stays hidden when idle
+    assert not window._status_bar.isVisible()
+    window._status_bar.showMessage("Сервер підтвердив 3 зміни", 3000)
+    assert window._status_bar.isVisible()
+    assert window._status_bar.current_text() == "Сервер підтвердив 3 зміни"
+    window._status_bar.clear()
+    assert not window._status_bar.isVisible()
+
+    # QComboBox dropdown chevron SVG is wired in QSS
+    qss = build_stylesheet(window._tokens)
+    chevron_path = chevron_down_svg_url(window._tokens.colors.on_surface_variant)
+    assert f'image: url("{chevron_path}")' in qss
+
+    # Thumbnail toggle persists cleanly
+    assert window._settings.show_thumbnails is True
+    window._on_toggle_thumbnails(False)
+    assert window._settings.show_thumbnails is False
+    window._on_toggle_thumbnails(True)
+    assert window._settings.show_thumbnails is True
+    window.close()

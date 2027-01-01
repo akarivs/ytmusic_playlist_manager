@@ -8,11 +8,112 @@ from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
-from ytm_manager.domain.models import TrackSyncState
+from ytm_manager.domain.models import PlaylistTrack, TrackSyncState
 from ytm_manager.i18n import tr
 from ytm_manager.ui.design.icons import icon
+from ytm_manager.ui.design.thumbnail_cache import ThumbnailCache
 from ytm_manager.ui.design.tokens import DesignTokens
-from ytm_manager.ui.models.track_model import MEMBERSHIP_ROLE, SYNC_STATE_ROLE, status_label
+from ytm_manager.ui.models.track_model import (
+    MEMBERSHIP_ROLE,
+    SYNC_STATE_ROLE,
+    TRACK_ROLE,
+    status_label,
+)
+
+
+class TrackTitleDelegate(QStyledItemDelegate):
+    """Paints track titles with optional 32x32 rounded cover thumbnails."""
+
+    def __init__(
+        self,
+        tokens: DesignTokens,
+        thumbnail_cache: ThumbnailCache,
+        show_thumbnails: bool = True,
+        parent: Any = None,
+    ) -> None:
+        super().__init__(parent)
+        self._tokens = tokens
+        self._cache = thumbnail_cache
+        self._show_thumbnails = show_thumbnails
+
+    def set_tokens(self, tokens: DesignTokens) -> None:
+        self._tokens = tokens
+
+    def set_show_thumbnails(self, enabled: bool) -> None:
+        self._show_thumbnails = enabled
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> None:
+        if not self._show_thumbnails:
+            super().paint(painter, option, index)
+            return
+
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        t = self._tokens
+        c = t.colors
+        if option.state & QStyle.StateFlag.State_Selected:
+            painter.fillRect(option.rect, QColor(c.row_selected_bg))
+        elif option.state & QStyle.StateFlag.State_MouseOver:
+            painter.fillRect(option.rect, QColor(c.row_hover_bg))
+        else:
+            painter.fillRect(option.rect, QColor(c.surface))
+
+        painter.setPen(QColor(c.surface_container_high))
+        painter.drawLine(
+            option.rect.left(),
+            option.rect.bottom(),
+            option.rect.right(),
+            option.rect.bottom(),
+        )
+
+        track: PlaylistTrack | None = index.data(TRACK_ROLE)
+        thumb_size = min(t.px(32), max(20, option.rect.height() - t.px(10)))
+        thumb_x = option.rect.left() + t.space_2
+        thumb_y = option.rect.top() + (option.rect.height() - thumb_size) // 2
+
+        pix = (
+            self._cache.get(track.thumbnail_url, size=thumb_size)
+            if track is not None and track.thumbnail_url
+            else None
+        )
+        if pix is None:
+            pix = self._cache.placeholder(
+                c.surface_container_high,
+                c.on_surface_variant,
+                size=thumb_size,
+            )
+        painter.drawPixmap(thumb_x, thumb_y, pix)
+
+        display = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
+        font = QFont(option.font)
+        font.setPointSizeF(t.typography.body_medium)
+        fg = QColor(c.on_surface)
+        if track is not None:
+            if track.sync_state == TrackSyncState.PENDING_REMOVE:
+                font.setStrikeOut(True)
+                fg = QColor(c.on_surface_variant)
+            elif not track.is_available:
+                fg = QColor(c.on_surface_variant)
+
+        text_left = thumb_x + thumb_size + t.px(10)
+        text_w = max(20, option.rect.right() - t.space_2 - text_left)
+        fm = QFontMetrics(font)
+        elided = fm.elidedText(display, Qt.TextElideMode.ElideRight, text_w)
+
+        painter.setFont(font)
+        painter.setPen(fg)
+        painter.drawText(
+            QRectF(text_left, option.rect.top(), text_w, option.rect.height()),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            elided,
+        )
+        painter.restore()
 
 
 class SyncStatusDelegate(QStyledItemDelegate):
