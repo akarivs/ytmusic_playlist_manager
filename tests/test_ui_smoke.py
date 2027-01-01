@@ -484,16 +484,8 @@ def test_floating_selection_bar_causes_zero_table_shift(
     qapp.processEvents()
     assert not window._selection_bar.isVisible()
 
-    # Docked in-app official player starts hidden and expands/collapses cleanly
-    assert not window._web_player.isVisible()
-    window._web_player.show()
-    window._web_player.visibility_changed.emit(True)
-    window._table.selectRow(0)
-    qapp.processEvents()
-    assert window._selection_bar.geometry().bottom() <= window._web_player.geometry().top()
-    window._web_player.stop_and_hide()
-    qapp.processEvents()
-    assert not window._web_player.isVisible()
+    # Docked in-app official player starts closed and expands/collapses cleanly
+    assert not window._web_player.is_open
 
     # Verify open_track accepts both positional and keyword url forms (used by search dialogs)
     loaded_urls: list[str] = []
@@ -509,7 +501,15 @@ def test_floating_selection_bar_causes_zero_table_shift(
         title="Starlight",
         artists="Muse",
     )
+    window._table.selectRow(0)
+    qapp.processEvents()
     assert loaded_urls[-1] == "https://music.youtube.com/watch?v=abc12345678"
-    assert window._web_player.isVisible()
+    assert window._web_player.is_open
+    assert window._web_player.height() > 0
+    assert window._selection_bar.geometry().bottom() <= window._web_player.geometry().top()
+
+    window._web_player.stop_and_hide()
+    qapp.processEvents()
+    assert not window._web_player.is_open
     window._web_player._view = None
     window.close()

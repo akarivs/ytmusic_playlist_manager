@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QByteArray, QSize, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtNetwork import QNetworkCookie
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
@@ -84,11 +84,12 @@ class EmbeddedYouTubeMusicPlayer(QFrame):
         self._auth_path = auth_path
         self._current_url = ""
         self._expanded = False
+        self._is_open = False
 
-        # Pre-initialize QWebEngineView before MainWindow.show() on real displays so Qt creates
-        # the OpenGL compositing surface once at startup (adding QWebEngineView lazily to an
-        # already-shown QMainWindow forces a native window recreation that flashes the window
-        # and dismisses open modal dialogs). Keep lazy under headless offscreen tests.
+        # Pre-initialize QWebEngineView and keep this dock unhidden at height 0 before
+        # MainWindow.show() on real displays so Qt creates MainWindow with an OpenGLSurface
+        # from frame 0. This eliminates the RasterSurface -> OpenGLSurface native window
+        # recreation flash on first playback. Keep lazy under headless offscreen tests.
         self._profile: Any = None
         self._page: Any = None
         self._view: Any = None
@@ -97,7 +98,13 @@ class EmbeddedYouTubeMusicPlayer(QFrame):
         self.apply_tokens(tokens)
         if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
             self._ensure_engine()
-        self.hide()
+            self._set_collapsed_state()
+        else:
+            self.hide()
+
+    @property
+    def is_open(self) -> bool:
+        return self._is_open
 
     def _build_ui(self) -> None:
         self._vbox = QVBoxLayout(self)
@@ -171,7 +178,9 @@ class EmbeddedYouTubeMusicPlayer(QFrame):
         settings = self._page.settings()
         settings.setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, False)
         settings.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
+        self._page.setBackgroundColor(QColor(self._tokens.colors.surface_container_low))
         self._view.setPage(self._page)
+        self._view.setUrl(QUrl("about:blank"))
         self._view_layout.addWidget(self._view)
 
     def apply_tokens(self, tokens: DesignTokens) -> None:
@@ -195,6 +204,8 @@ class EmbeddedYouTubeMusicPlayer(QFrame):
         self._close_btn.setToolTip(tr("player.stop_close_tip"))
         self._close_btn.setIcon(icon("close", c.on_surface_variant, ic))
         self._close_btn.setIconSize(QSize(ic, ic))
+        if self._page is not None:
+            self._page.setBackgroundColor(QColor(c.surface_container_low))
         self._apply_height()
 
     def _update_expand_label(self) -> None:
@@ -202,7 +213,17 @@ class EmbeddedYouTubeMusicPlayer(QFrame):
             tr("player.compact" if self._expanded else "player.expand")
         )
 
+    def _set_collapsed_state(self) -> None:
+        """Keep widget unhidden at 0px height so QWebEngineView keeps MainWindow on OpenGL."""
+        self._is_open = False
+        self._top_bar.hide()
+        self.setFixedHeight(0)
+
     def _apply_height(self) -> None:
+        if not self._is_open:
+            self.setFixedHeight(0)
+            return
+        self._top_bar.show()
         h = self.EXPANDED_HEIGHT if self._expanded else self.COMPACT_HEIGHT
         self.setFixedHeight(self._tokens.px(h))
 
@@ -210,7 +231,7 @@ class EmbeddedYouTubeMusicPlayer(QFrame):
         self._expanded = not self._expanded
         self._update_expand_label()
         self._apply_height()
-        self.visibility_changed.emit(self.isVisible())
+        self.visibility_changed.emit(self._is_open)
 
     def sync_cookies_from_auth(self, auth_path: Path) -> int:
         """Seed YouTube Music session cookies into the embedded profile."""
@@ -260,8 +281,12 @@ class EmbeddedYouTubeMusicPlayer(QFrame):
         label = f"{display_title} — {display_artists}" if display_artists else display_title
         self._track_lbl.setText(label)
         self._view.setUrl(QUrl(target_url))
+        was_open = self._is_open
+        self._is_open = True
         if not self.isVisible():
             self.show()
+        self._apply_height()
+        if not was_open:
             self.visibility_changed.emit(True)
 
     def toggle_play_pause(self) -> None:
@@ -283,11 +308,16 @@ class EmbeddedYouTubeMusicPlayer(QFrame):
             QDesktopServices.openUrl(QUrl(url))
 
     def stop_and_hide(self) -> None:
-        """Stop playback immediately and collapse the docked player panel."""
+        """Stop playback immediately and collapse the docked player panel without surface swap."""
         if self._view is not None:
             self._view.setUrl(QUrl("about:blank"))
-        if self.isVisible():
+        was_open = self._is_open
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            self._is_open = False
             self.hide()
+        else:
+            self._set_collapsed_state()
+        if was_open:
             self.visibility_changed.emit(False)
 
     def shutdown(self) -> None:

@@ -999,7 +999,7 @@ class MainWindow(QMainWindow):
         parent = self._center_workspace
         player_h = (
             self._web_player.height()
-            if self._web_player and self._web_player.isVisible()
+            if self._web_player and self._web_player.is_open
             else 0
         )
         if parent is None or not self._selection_bar.isVisible():
@@ -1034,7 +1034,7 @@ class MainWindow(QMainWindow):
         self._selection_bar.hide()
         player_h = (
             self._web_player.height()
-            if self._web_player and self._web_player.isVisible()
+            if self._web_player and self._web_player.is_open
             else 0
         )
         self._status_bar.set_bottom_offset(player_h)
