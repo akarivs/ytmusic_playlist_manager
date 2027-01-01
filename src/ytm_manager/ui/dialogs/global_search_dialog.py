@@ -86,7 +86,7 @@ class GlobalSearchDialog(QDialog):
         self._table.setShowGrid(False)
         self._table.verticalHeader().setVisible(False)
         self._table.verticalHeader().setDefaultSectionSize(tokens.px(40))
-        self._table.doubleClicked.connect(lambda _: self._on_jump())
+        self._table.doubleClicked.connect(lambda _: self._on_play_selected())
         self._table.itemSelectionChanged.connect(self._update_buttons)
 
         hdr = self._table.horizontalHeader()
@@ -188,7 +188,15 @@ class GlobalSearchDialog(QDialog):
             return
         selected = self._selected_hits()
         if selected:
-            self._on_play_hit(selected[0])
+            hit = selected[0]
+            self._on_play_hit(hit)
+            self._summary_lbl.setText(
+                tr(
+                    "dialog.catalog.playing_preview",
+                    title=hit.track.title,
+                    artist=hit.track.artists,
+                )
+            )
             if self._on_stop_track is not None:
                 self._stop_btn.setVisible(True)
 

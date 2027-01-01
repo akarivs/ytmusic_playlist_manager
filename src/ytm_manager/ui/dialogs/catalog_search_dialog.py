@@ -255,7 +255,11 @@ class CatalogSearchDialog(QDialog):
             return
         selected = self._selected_catalog_tracks()
         if selected:
-            self._on_play_track(selected[0])
+            track = selected[0]
+            self._on_play_track(track)
+            self._status_lbl.setText(
+                tr("dialog.catalog.playing_preview", title=track.title, artist=track.artists)
+            )
             if self._on_stop_track is not None:
                 self._stop_btn.setVisible(True)
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
@@ -84,13 +85,18 @@ class EmbeddedYouTubeMusicPlayer(QFrame):
         self._current_url = ""
         self._expanded = False
 
-        # Lazily initialized on first playback so startup & headless tests stay instant
+        # Pre-initialize QWebEngineView before MainWindow.show() on real displays so Qt creates
+        # the OpenGL compositing surface once at startup (adding QWebEngineView lazily to an
+        # already-shown QMainWindow forces a native window recreation that flashes the window
+        # and dismisses open modal dialogs). Keep lazy under headless offscreen tests.
         self._profile: Any = None
         self._page: Any = None
         self._view: Any = None
 
         self._build_ui()
         self.apply_tokens(tokens)
+        if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+            self._ensure_engine()
         self.hide()
 
     def _build_ui(self) -> None:

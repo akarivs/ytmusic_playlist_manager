@@ -339,6 +339,7 @@
   "dialog.catalog.error": "Помилка пошуку: {error}",
   "dialog.catalog.target_label": "Додати в плейлист:",
   "dialog.catalog.preview_btn": "Прослухати",
+  "dialog.catalog.playing_preview": "Зараз грає: {title} — {artist}",
   "dialog.catalog.add_btn": "Додати в чергу ({count})",
 
   "stats.duration_hm": "{hours} год {minutes} хв",

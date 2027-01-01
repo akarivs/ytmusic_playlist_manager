@@ -339,6 +339,7 @@
   "dialog.catalog.error": "Search error: {error}",
   "dialog.catalog.target_label": "Add to playlist:",
   "dialog.catalog.preview_btn": "Play preview",
+  "dialog.catalog.playing_preview": "Playing preview: {title} — {artist}",
   "dialog.catalog.add_btn": "Add to queue ({count})",
 
   "stats.duration_hm": "{hours}h {minutes}m",
