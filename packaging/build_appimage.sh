@@ -23,6 +23,44 @@ mkdir -p "${APP_DIR}/usr/bin" \
          "${APP_DIR}/usr/share/icons/hicolor/256x256/apps"
 
 cp -a "${ROOT_DIR}/dist/ytm-playlist-studio/." "${APP_DIR}/usr/bin/"
+
+# Strip host-ABI system libraries from _internal/ (standard AppImage excludelist).
+# Keeping build-host libstdc++/GLib/EGL/Mesa inside the AppImage breaks newer distro GPU
+# drivers (e.g. Mesa radeonsi/libLLVM needing newer GLIBCXX) and host GIO/dconf modules.
+INTERNAL_DIR="${APP_DIR}/usr/bin/_internal"
+if [[ -d "${INTERNAL_DIR}" ]]; then
+  echo "==> Pruning AppImage-excluded host system libraries from _internal/"
+  EXCLUDE_PATTERNS=(
+    "libstdc++.so*"
+    "libgcc_s.so*"
+    "libglib-2.0.so*"
+    "libgobject-2.0.so*"
+    "libgio-2.0.so*"
+    "libgmodule-2.0.so*"
+    "libgthread-2.0.so*"
+    "libEGL*.so*"
+    "libGL.so*"
+    "libGLX*.so*"
+    "libGLdispatch*.so*"
+    "libOpenGL*.so*"
+    "libGLESv2*.so*"
+    "libvulkan*.so*"
+    "libdrm*.so*"
+    "libgbm*.so*"
+    "libwayland-*.so*"
+    "libX11*.so*"
+    "libxcb.so*"
+    "libxkbcommon*.so*"
+    "libfontconfig*.so*"
+    "libfreetype*.so*"
+    "libasound*.so*"
+    "libdbus-1*.so*"
+  )
+  for pat in "${EXCLUDE_PATTERNS[@]}"; do
+    find "${INTERNAL_DIR}" -maxdepth 1 \( -type f -o -type l \) -name "${pat}" -print -delete
+  done
+fi
+
 cp "${ROOT_DIR}/packaging/ytm-playlist-studio.png" "${APP_DIR}/ytm-playlist-studio.png"
 cp "${ROOT_DIR}/packaging/ytm-playlist-studio.png" \
    "${APP_DIR}/usr/share/icons/hicolor/256x256/apps/ytm-playlist-studio.png"
@@ -49,6 +87,8 @@ HERE="$(dirname "$(readlink -f "${0}")")"
 # Prevent host Qt libraries in LD_LIBRARY_PATH from colliding with bundled PySide6
 unset LD_LIBRARY_PATH
 export QT_PLUGIN_PATH="${HERE}/usr/bin/_internal/PySide6/Qt/plugins"
+# Ubuntu 24.04+ restricts unprivileged userns for AppImage-mounted Chromium sandboxes
+export QTWEBENGINE_DISABLE_SANDBOX="${QTWEBENGINE_DISABLE_SANDBOX:-1}"
 exec "${HERE}/usr/bin/ytm-playlist-studio" "$@"
 EOF
 chmod +x "${APP_DIR}/AppRun"
