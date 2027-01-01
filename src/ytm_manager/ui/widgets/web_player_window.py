@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from ytm_manager.domain.models import PlaylistTrack
+from ytm_manager.i18n import tr
 from ytm_manager.ui.design.icons import icon
 from ytm_manager.ui.design.tokens import DesignTokens
 
@@ -86,7 +87,7 @@ class YouTubeMusicWebWindow(QMainWindow):
         self._current_url = ""
         self._closing_permanently = False
 
-        self.setWindowTitle("YouTube Music — Плеєр")
+        self.setWindowTitle(tr("player.window_title"))
         self.resize(tokens.px(1040), tokens.px(680))
         self.setMinimumSize(tokens.px(760), tokens.px(520))
 
@@ -114,18 +115,18 @@ class YouTubeMusicWebWindow(QMainWindow):
         self._top_bar.setObjectName("workspaceHeader")
         self._bar_layout = QHBoxLayout(self._top_bar)
 
-        self._track_lbl = QLabel("Офіційний плеєр YouTube Music")
+        self._track_lbl = QLabel(tr("player.default_label"))
         font = self._track_lbl.font()
         font.setWeight(font.Weight.DemiBold)
         self._track_lbl.setFont(font)
         self._bar_layout.addWidget(self._track_lbl, 1)
 
-        self._reload_btn = QPushButton("Оновити")
+        self._reload_btn = QPushButton(tr("common.refresh"))
         self._reload_btn.setObjectName("smallActionButton")
         self._reload_btn.clicked.connect(lambda: self._view.reload())
         self._bar_layout.addWidget(self._reload_btn)
 
-        self._ext_btn = QPushButton("У зовнішній браузер")
+        self._ext_btn = QPushButton(tr("player.open_external"))
         self._ext_btn.setObjectName("smallActionButton")
         self._ext_btn.clicked.connect(self._open_current_external)
         self._bar_layout.addWidget(self._ext_btn)
@@ -151,6 +152,8 @@ class YouTubeMusicWebWindow(QMainWindow):
             tokens.space_4, tokens.space_2, tokens.space_4, tokens.space_2
         )
         self._bar_layout.setSpacing(tokens.space_2)
+        self._reload_btn.setText(tr("common.refresh"))
+        self._ext_btn.setText(tr("player.open_external"))
         self._reload_btn.setIcon(icon("refresh", c.on_surface_variant, ic))
         self._reload_btn.setIconSize(QSize(ic, ic))
         self._ext_btn.setIcon(icon("external_link", c.on_surface_variant, ic))

@@ -35,6 +35,7 @@ from ytm_manager.config.settings import AppSettings, LanguageMode, ThemeMode, sa
 from ytm_manager.domain.exceptions import AuthError, YtmManagerError
 from ytm_manager.domain.models import Playlist, PlaylistSortMode, PlaylistTrack, TrackSyncState
 from ytm_manager.domain.ru_filter import load_ru_rules
+from ytm_manager.i18n import set_language, tr
 from ytm_manager.infrastructure.storage.repository import PlaylistRepository
 from ytm_manager.infrastructure.youtube.client import YTMusicProvider
 from ytm_manager.infrastructure.youtube.demo_provider import DemoMusicProvider
@@ -65,7 +66,6 @@ from ytm_manager.ui.dialogs.transfer_dialog import (
     TransferTracksDialog,
 )
 from ytm_manager.ui.dialogs.unavailable_dialog import UnavailableTracksDialog
-from ytm_manager.ui.i18n import get_language, set_language, tr
 from ytm_manager.ui.models.track_model import (
     ROW_ID_ROLE,
     TRACK_ROLE,
@@ -138,7 +138,6 @@ class MainWindow(QMainWindow):
         root_vbox.setContentsMargins(0, 0, 0, 0)
         root_vbox.setSpacing(0)
 
-        # Optional Demo Mode Notice Banner
         self._demo_banner = QFrame()
         self._demo_banner.setObjectName("demoBanner")
         banner_layout = QHBoxLayout(self._demo_banner)
@@ -158,17 +157,14 @@ class MainWindow(QMainWindow):
         banner_layout.addWidget(self._connect_real_btn)
         root_vbox.addWidget(self._demo_banner)
 
-        # Linear progress bar shown during network sync
         self._progress_bar = QProgressBar()
         self._progress_bar.setTextVisible(False)
         self._progress_bar.setVisible(False)
         root_vbox.addWidget(self._progress_bar)
 
-        # 3-Pane Workspace Splitter
         self._splitter = QSplitter(Qt.Orientation.Horizontal)
         self._splitter.setChildrenCollapsible(False)
 
-        # 1) Left Sidebar
         self._sidebar = PlaylistSidebar(self._tokens)
         self._sidebar.playlist_selected.connect(self._on_playlist_selected)
         self._sidebar.pull_all_requested.connect(self._on_pull_all)
@@ -183,10 +179,8 @@ class MainWindow(QMainWindow):
         self._sidebar.scale_changed.connect(self._on_scale_changed)
         self._splitter.addWidget(self._sidebar)
 
-        # 2) Center Track Workspace
         self._splitter.addWidget(self._build_center_workspace())
 
-        # 3) Right Sync Activity Drawer
         self._sync_panel = SyncActivityPanel(
             self._tokens,
             auto_sync=self._settings.auto_sync,
@@ -208,10 +202,9 @@ class MainWindow(QMainWindow):
         root_vbox.addWidget(self._splitter, 1)
         self.setCentralWidget(root_widget)
 
-        # Status Bar
         self._status_bar = QStatusBar()
         self.setStatusBar(self._status_bar)
-        self._status_bar.showMessage(tr("ready"))
+        self._status_bar.showMessage(tr("common.ready"))
 
     def _build_center_workspace(self) -> QWidget:
         t = self._tokens
@@ -220,7 +213,6 @@ class MainWindow(QMainWindow):
         vbox.setContentsMargins(0, 0, 0, 0)
         vbox.setSpacing(0)
 
-        # Header Strip
         self._workspace_header = QFrame()
         self._workspace_header.setObjectName("workspaceHeader")
         self._header_layout = QHBoxLayout(self._workspace_header)
@@ -261,7 +253,6 @@ class MainWindow(QMainWindow):
 
         vbox.addWidget(self._workspace_header)
 
-        # Toolbar Strip (Search + Segmented Filter Control)
         self._toolbar_strip = QFrame()
         self._toolbar_strip.setObjectName("toolbarStrip")
         self._toolbar_layout = QHBoxLayout(self._toolbar_strip)
@@ -296,7 +287,6 @@ class MainWindow(QMainWindow):
         self._toolbar_layout.addWidget(self._filter_frame)
         vbox.addWidget(self._toolbar_strip)
 
-        # Contextual Bulk Selection Bar
         self._selection_bar_wrapper = QWidget()
         self._selection_wrapper_layout = QVBoxLayout(self._selection_bar_wrapper)
         self._selection_bar = QFrame()
@@ -342,16 +332,13 @@ class MainWindow(QMainWindow):
         self._selection_bar_wrapper.setVisible(False)
         vbox.addWidget(self._selection_bar_wrapper)
 
-        # Empty State Onboarding Card
         self._empty_card = self._build_empty_state()
         vbox.addWidget(self._empty_card)
 
-        # Initial Library Loading Card
         self._loading_card = self._build_loading_state()
         self._loading_card.setVisible(False)
         vbox.addWidget(self._loading_card)
 
-        # Track Table
         self._track_model = TrackTableModel(self._tokens, self)
         self._proxy_model = TrackFilterProxyModel(self)
         self._proxy_model.setSourceModel(self._track_model)
@@ -546,37 +533,40 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
 
     def _retranslate_ui(self) -> None:
-        self._demo_banner_lbl.setText(tr("demo_banner"))
-        self._connect_real_btn.setText(tr("connect_ytm"))
-        self._sort_btn.setText(tr("sort_btn"))
-        self._refresh_pl_btn.setText(tr("refresh"))
-        self._ru_filter_btn.setText(tr("ru_filter_btn"))
-        self._tools_btn.setText(tr("tools_btn"))
-        self._toggle_drawer_btn.setToolTip(tr("drawer_tip"))
-        self._track_search.setPlaceholderText(tr("search_tracks"))
+        self._demo_banner_lbl.setText(tr("demo.banner"))
+        self._connect_real_btn.setText(tr("common.connect_ytm"))
+        self._sort_btn.setText(tr("header.sort"))
+        self._refresh_pl_btn.setText(tr("common.refresh"))
+        self._ru_filter_btn.setText(tr("header.ru_filter"))
+        self._tools_btn.setText(tr("header.tools"))
+        self._toggle_drawer_btn.setToolTip(tr("header.drawer_tip"))
+        self._track_search.setPlaceholderText(tr("filters.search_tracks"))
 
-        self._filter_chips["all"].setText(tr("chip_all"))
-        self._filter_chips["pending"].setText(tr("chip_pending"))
-        self._filter_chips["failed"].setText(tr("chip_failed"))
-        self._filter_chips["synced"].setText(tr("chip_synced"))
+        self._filter_chips["all"].setText(tr("filters.all"))
+        self._filter_chips["pending"].setText(tr("filters.pending"))
+        self._filter_chips["failed"].setText(tr("filters.failed"))
+        self._filter_chips["synced"].setText(tr("filters.synced"))
 
-        self._open_ytm_btn.setText(tr("listen_btn"))
-        self._move_btn.setText(tr("move_btn"))
-        self._copy_btn.setText(tr("copy_btn"))
-        self._undo_sel_btn.setText(tr("undo_changes_btn"))
-        self._clear_sel_btn.setToolTip(tr("clear_selection_tip"))
+        self._open_ytm_btn.setText(tr("selection.play"))
+        self._open_ytm_btn.setToolTip(tr("selection.play_tip"))
+        self._move_btn.setText(tr("selection.move"))
+        self._copy_btn.setText(tr("selection.copy"))
+        self._undo_sel_btn.setText(tr("selection.undo"))
+        self._clear_sel_btn.setToolTip(tr("selection.clear_tip"))
 
-        self._welcome_heading.setText(tr("welcome_title"))
-        self._welcome_desc.setText(tr("welcome_desc"))
-        self._welcome_connect_btn.setText(tr("connect_ytm"))
-        self._welcome_demo_btn.setText(tr("open_demo"))
+        self._welcome_heading.setText(tr("onboarding.title"))
+        self._welcome_desc.setText(tr("onboarding.desc"))
+        self._welcome_connect_btn.setText(tr("common.connect_ytm"))
+        self._welcome_demo_btn.setText(tr("common.open_demo"))
 
-        self._loading_title_lbl.setText(tr("loading_title"))
-        self._loading_hint_lbl.setText(tr("loading_hint"))
+        self._loading_title_lbl.setText(tr("loading.title"))
+        self._loading_hint_lbl.setText(tr("loading.hint"))
 
         self._track_model.retranslate()
         self._sidebar.retranslate_ui()
         self._sync_panel.retranslate_ui()
+        if self._web_player is not None:
+            self._web_player.apply_tokens(self._tokens)
         self._reload_active_playlist_view()
 
     def _apply_design_tokens(self, tokens: DesignTokens) -> None:
@@ -606,7 +596,6 @@ class MainWindow(QMainWindow):
         )
         self._selection_layout.setSpacing(tokens.space_2)
 
-        # Crisp HiDPI icons
         ic_sm = tokens.icon_sm
         ic_md = tokens.icon_md
         self._sort_btn.setIcon(icon("sort", c.on_surface_variant, ic_sm))
@@ -633,7 +622,6 @@ class MainWindow(QMainWindow):
         self._clear_sel_btn.setIcon(icon("close", c.on_primary_container, ic_sm))
         self._clear_sel_btn.setIconSize(QSize(ic_sm, ic_sm))
 
-        # Default column widths tuned so Track Title gets maximum readable space
         self._table.verticalHeader().setDefaultSectionSize(tokens.row_height)
         self._table.setColumnWidth(TrackTableModel.COL_INDEX, tokens.px(64))
         self._table.setColumnWidth(TrackTableModel.COL_ARTIST, tokens.px(156))
@@ -720,7 +708,7 @@ class MainWindow(QMainWindow):
         try:
             provider = YTMusicProvider(auth_path)
         except AuthError as exc:
-            QMessageBox.critical(self, "Auth error", str(exc))
+            QMessageBox.critical(self, tr("common.auth_error"), str(exc))
             return
 
         self._settings.demo_mode = False
@@ -772,11 +760,11 @@ class MainWindow(QMainWindow):
     def _reload_active_playlist_view(self) -> None:
         if not self._active_playlist_id:
             if self._busy:
-                self._playlist_title_lbl.setText(tr("loading_playlists"))
-                self._playlist_meta_lbl.setText(tr("fetching_server"))
+                self._playlist_title_lbl.setText(tr("header.loading_playlists"))
+                self._playlist_meta_lbl.setText(tr("header.fetching_server"))
             else:
-                self._playlist_title_lbl.setText(tr("select_playlist"))
-                self._playlist_meta_lbl.setText(tr("no_playlists_loaded"))
+                self._playlist_title_lbl.setText(tr("header.select_playlist"))
+                self._playlist_meta_lbl.setText(tr("header.no_playlists_loaded"))
             self._track_model.set_tracks([])
             self._sort_btn.setEnabled(False)
             self._refresh_pl_btn.setEnabled(False)
@@ -799,7 +787,6 @@ class MainWindow(QMainWindow):
         self._track_model.set_tracks(tracks, memberships=memberships)
         self._table.setColumnHidden(TrackTableModel.COL_PLAYLISTS, not is_liked)
 
-        # Show Sync Status column on Liked too if there are pending unlike operations
         has_liked_deltas = is_liked and any(
             t.sync_state != TrackSyncState.SYNCED for t in tracks
         )
@@ -811,18 +798,16 @@ class MainWindow(QMainWindow):
             len(tracks) > 0 and not has_any_album,
         )
 
-        # Unavailable filter chip appears only when unavailable tracks exist
         unavailable_count = sum(1 for t in tracks if not t.is_available)
         self._filter_chips["unavailable"].setVisible(unavailable_count > 0)
         if unavailable_count > 0:
             self._filter_chips["unavailable"].setText(
-                tr("chip_unavailable", count=unavailable_count)
+                tr("filters.unavailable", count=unavailable_count)
             )
         elif self._filter_chips["unavailable"].isChecked():
             self._filter_chips["all"].setChecked(True)
             self._proxy_model.set_state_filter("all")
 
-        # Toggle Liked-only membership filter chips vs sync-status chips
         self._filter_chips["unassigned"].setVisible(is_liked)
         self._filter_chips["assigned"].setVisible(is_liked)
         self._filter_chips["pending"].setVisible(not is_liked or has_liked_deltas)
@@ -833,8 +818,10 @@ class MainWindow(QMainWindow):
         if is_liked:
             unassigned_count = sum(1 for t in tracks if not memberships.get(t.video_id))
             assigned_count = len(tracks) - unassigned_count
-            self._filter_chips["unassigned"].setText(tr("chip_unassigned", count=unassigned_count))
-            self._filter_chips["assigned"].setText(tr("chip_assigned", count=assigned_count))
+            self._filter_chips["unassigned"].setText(
+                tr("filters.unassigned", count=unassigned_count)
+            )
+            self._filter_chips["assigned"].setText(tr("filters.assigned", count=assigned_count))
             if self._filter_chips["synced"].isChecked():
                 self._filter_chips["all"].setChecked(True)
                 self._proxy_model.set_state_filter("all")
@@ -849,35 +836,18 @@ class MainWindow(QMainWindow):
         self._table.setColumnWidth(TrackTableModel.COL_INDEX, index_width)
 
         self._playlist_title_lbl.setText(playlist.title)
-        is_en = get_language().value == "en"
-        meta_parts = [
-            f"{len(tracks)} tracks cached" if is_en else f"{len(tracks)} треків у кеші"
-        ]
+        meta_parts = [tr("header.meta_cached", count=len(tracks))]
         if is_liked:
-            meta_parts.append(
-                f"unassigned: {unassigned_count}" if is_en else f"без плейлиста: {unassigned_count}"
-            )
+            meta_parts.append(tr("header.meta_unassigned", count=unassigned_count))
         if unavailable_count > 0:
-            meta_parts.append(
-                f"unavailable: {unavailable_count}"
-                if is_en
-                else f"недоступних: {unavailable_count}"
-            )
+            meta_parts.append(tr("header.meta_unavailable", count=unavailable_count))
         if playlist.last_synced_at:
             synced_str = playlist.last_synced_at.astimezone().strftime("%H:%M:%S")
-            meta_parts.append(f"updated {synced_str}" if is_en else f"оновлено {synced_str}")
+            meta_parts.append(tr("header.meta_updated", time=synced_str))
         if playlist.pending_count:
-            meta_parts.append(
-                f"{playlist.pending_count} pending"
-                if is_en
-                else f"{playlist.pending_count} очікує синхронізації"
-            )
+            meta_parts.append(tr("header.meta_pending", count=playlist.pending_count))
         if playlist.failed_count:
-            meta_parts.append(
-                f"{playlist.failed_count} failed"
-                if is_en
-                else f"{playlist.failed_count} помилок"
-            )
+            meta_parts.append(tr("header.meta_failed", count=playlist.failed_count))
         self._playlist_meta_lbl.setText(" · ".join(meta_parts))
 
         self._sort_btn.setEnabled(not self._busy and len(tracks) > 1)
@@ -943,10 +913,10 @@ class MainWindow(QMainWindow):
         editable = bool(playlist and playlist.is_editable)
         is_liked = bool(playlist and playlist.playlist_id == "LM")
 
-        self._selection_lbl.setText(tr("selected_count", count=count))
+        self._selection_lbl.setText(tr("selection.count", count=count))
         self._move_btn.setEnabled(editable and not self._busy)
         self._delete_btn.setEnabled((editable or is_liked) and not self._busy)
-        self._delete_btn.setText(tr("unlike_btn") if is_liked else tr("delete"))
+        self._delete_btn.setText(tr("selection.unlike" if is_liked else "common.delete"))
         self._copy_btn.setEnabled(not self._busy)
 
         has_local = False
@@ -984,25 +954,18 @@ class MainWindow(QMainWindow):
         playlist = self._playlist_service.get_playlist(self._active_playlist_id)
         editable = bool(playlist and playlist.is_editable)
         is_liked = bool(playlist and playlist.playlist_id == "LM")
-        is_en = get_language().value == "en"
 
         menu = QMenu(self)
 
         first_track = self._repo.get_track(row_ids[0])
         if first_track is not None:
-            play_lbl = (
-                f"Play «{first_track.title}» in player window"
-                if is_en
-                else f"Слухати «{first_track.title}» у вікні плеєра"
-            )
-            act_play = QAction(play_lbl, self)
+            act_play = QAction(tr("table.ctx.play", title=first_track.title), self)
             act_play.triggered.connect(
                 lambda _=False, t=first_track: self._open_track_in_player(t)
             )
             menu.addAction(act_play)
 
-            ext_lbl = "Open in external browser" if is_en else "Відкрити в зовнішньому браузері"
-            act_open = QAction(ext_lbl, self)
+            act_open = QAction(tr("table.ctx.open_external"), self)
             act_open.triggered.connect(
                 lambda _=False, t=first_track: self._open_track_in_external_browser(t)
             )
@@ -1010,58 +973,35 @@ class MainWindow(QMainWindow):
 
             primary_artist = first_track.artists.split(",")[0].strip()
             if primary_artist:
-                sel_artist_lbl = (
-                    f"Select all tracks by «{primary_artist}»"
-                    if is_en
-                    else f"Виділити всі треки «{primary_artist}»"
+                act_sel_artist = QAction(
+                    tr("table.ctx.select_artist", artist=primary_artist),
+                    self,
                 )
-                act_sel_artist = QAction(sel_artist_lbl, self)
                 act_sel_artist.triggered.connect(
                     lambda _=False, a=primary_artist: self._select_tracks_by_artist(a)
                 )
                 menu.addAction(act_sel_artist)
             menu.addSeparator()
 
-        move_lbl = (
-            f"Move to playlist ({len(row_ids)})…"
-            if is_en
-            else f"Перемістити в інший плейлист ({len(row_ids)})…"
-        )
-        act_move = QAction(move_lbl, self)
+        act_move = QAction(tr("table.ctx.move", count=len(row_ids)), self)
         act_move.setEnabled(editable and not self._busy)
         act_move.triggered.connect(lambda: self._on_transfer_selected("move"))
         menu.addAction(act_move)
 
-        copy_lbl = (
-            f"Copy to playlist ({len(row_ids)})…"
-            if is_en
-            else f"Копіювати в плейлист ({len(row_ids)})…"
-        )
-        act_copy = QAction(copy_lbl, self)
+        act_copy = QAction(tr("table.ctx.copy", count=len(row_ids)), self)
         act_copy.setEnabled(not self._busy)
         act_copy.triggered.connect(lambda: self._on_transfer_selected("copy"))
         menu.addAction(act_copy)
 
         menu.addSeparator()
 
-        if is_liked:
-            del_lbl = (
-                f"Unlike ({len(row_ids)})"
-                if is_en
-                else f"Зняти лайк ({len(row_ids)})"
-            )
-        else:
-            del_lbl = (
-                f"Remove from playlist ({len(row_ids)})"
-                if is_en
-                else f"Видалити з плейлиста ({len(row_ids)})"
-            )
-        act_del = QAction(del_lbl, self)
+        del_key = "table.ctx.unlike" if is_liked else "table.ctx.remove"
+        act_del = QAction(tr(del_key, count=len(row_ids)), self)
         act_del.setEnabled((editable or is_liked) and not self._busy)
         act_del.triggered.connect(self._on_delete_selected)
         menu.addAction(act_del)
 
-        act_undo = QAction(tr("undo_changes_btn"), self)
+        act_undo = QAction(tr("selection.undo"), self)
         act_undo.setEnabled(not self._busy)
         act_undo.triggered.connect(self._on_discard_selected)
         menu.addAction(act_undo)
@@ -1081,42 +1021,42 @@ class MainWindow(QMainWindow):
 
         menu = QMenu(self)
 
-        act_dupes = QAction(tr("dupes_btn") + "…", self)
+        act_dupes = QAction(tr("menu.tools.duplicates"), self)
         act_dupes.setEnabled(playlist.is_editable and not self._busy)
         act_dupes.triggered.connect(self._on_find_duplicates)
         menu.addAction(act_dupes)
 
-        act_unavail = QAction(tr("unavailable_menu"), self)
+        act_unavail = QAction(tr("menu.tools.unavailable"), self)
         act_unavail.setEnabled(not self._busy)
         act_unavail.triggered.connect(self._on_find_unavailable)
         menu.addAction(act_unavail)
 
-        act_artists = QAction(tr("artists_menu"), self)
+        act_artists = QAction(tr("menu.tools.artists"), self)
         act_artists.triggered.connect(self._on_open_artists_dialog)
         menu.addAction(act_artists)
 
-        act_search = QAction(tr("global_search") + " (Ctrl+Shift+F)…", self)
+        act_search = QAction(tr("menu.tools.global_search"), self)
         act_search.triggered.connect(self._on_open_global_search)
         menu.addAction(act_search)
 
         menu.addSeparator()
 
-        act_exp_pl = QAction(tr("export_pl_menu"), self)
+        act_exp_pl = QAction(tr("menu.tools.export_playlist"), self)
         act_exp_pl.triggered.connect(lambda: self._on_export_playlist(playlist.playlist_id))
         menu.addAction(act_exp_pl)
 
-        act_exp_all = QAction(tr("export_all_menu"), self)
+        act_exp_all = QAction(tr("menu.tools.export_library"), self)
         act_exp_all.triggered.connect(self._on_export_library)
         menu.addAction(act_exp_all)
 
         if playlist.is_editable and self._sync_service is not None:
             menu.addSeparator()
-            act_edit = QAction(tr("edit_pl_menu"), self)
+            act_edit = QAction(tr("menu.tools.edit_playlist"), self)
             act_edit.setEnabled(not self._busy)
             act_edit.triggered.connect(lambda: self._on_edit_playlist(playlist.playlist_id))
             menu.addAction(act_edit)
 
-            act_delete = QAction(tr("delete_pl_menu"), self)
+            act_delete = QAction(tr("menu.tools.delete_playlist"), self)
             act_delete.setEnabled(not self._busy)
             act_delete.triggered.connect(lambda: self._on_delete_playlist(playlist.playlist_id))
             menu.addAction(act_delete)
@@ -1147,11 +1087,8 @@ class MainWindow(QMainWindow):
                 ops = self._playlist_service.stage_remove_tracks(pid, rids)
                 total_ops += len(ops)
             self._reload_ui_from_cache()
-            is_en = get_language().value == "en"
             self._status_bar.showMessage(
-                f"Staged removals across playlists: {total_ops}"
-                if is_en
-                else f"Додано в чергу видалення з усіх плейлистів: {total_ops}",
+                tr("status.staged_global_removals", count=total_ops),
                 5000,
             )
             self._maybe_auto_sync()
@@ -1180,11 +1117,8 @@ class MainWindow(QMainWindow):
         }
         if matched:
             self._select_rows_by_id(matched)
-            is_en = get_language().value == "en"
             self._status_bar.showMessage(
-                f"Selected {len(matched)} tracks by «{artist_name}»"
-                if is_en
-                else f"Виділено треків «{artist_name}»: {len(matched)}",
+                tr("status.selected_by_artist", artist=artist_name, count=len(matched)),
                 4000,
             )
 
@@ -1195,16 +1129,11 @@ class MainWindow(QMainWindow):
         if playlist is None:
             return
         unavailable = self._playlist_service.find_unavailable_tracks(self._active_playlist_id)
-        is_en = get_language().value == "en"
         if not unavailable:
             QMessageBox.information(
                 self,
-                "All tracks available" if is_en else "Усі треки доступні",
-                (
-                    f"No unavailable tracks found in «{playlist.title}»."
-                    if is_en
-                    else f"У плейлисті «{playlist.title}» немає недоступних треків."
-                ),
+                tr("dialog.unavailable.none_title"),
+                tr("dialog.unavailable.none_body", playlist=playlist.title),
             )
             return
 
@@ -1223,12 +1152,7 @@ class MainWindow(QMainWindow):
             dlg.selected_row_ids,
         )
         self._reload_ui_from_cache()
-        self._status_bar.showMessage(
-            f"Staged unavailable track removals: {len(ops)}"
-            if is_en
-            else f"Додано в чергу очищення недоступних треків: {len(ops)}",
-            5000,
-        )
+        self._status_bar.showMessage(tr("status.staged_unavailable", count=len(ops)), 5000)
         self._maybe_auto_sync()
 
     def _on_export_playlist(self, playlist_id: str) -> None:
@@ -1236,14 +1160,16 @@ class MainWindow(QMainWindow):
         if playlist is None:
             return
         tracks = self._playlist_service.list_tracks(playlist_id)
-        safe_name = "".join(
-            ch if ch.isalnum() or ch in (" ", "-", "_") else "_" for ch in playlist.title
-        ).strip() or "playlist"
+        safe_name = (
+            "".join(
+                ch if ch.isalnum() or ch in (" ", "-", "_") else "_" for ch in playlist.title
+            ).strip()
+            or "playlist"
+        )
 
-        is_en = get_language().value == "en"
         path_str, selected_filter = QFileDialog.getSaveFileName(
             self,
-            "Export Playlist" if is_en else "Експортувати плейлист",
+            tr("dialog.export.playlist_title"),
             str(Path.home() / f"{safe_name}.csv"),
             "CSV (*.csv);;JSON (*.json)",
         )
@@ -1261,9 +1187,7 @@ class MainWindow(QMainWindow):
             count = export_playlist_csv(playlist, tracks, out_path)
 
         self._status_bar.showMessage(
-            f"Exported {count} tracks to {out_path.name}"
-            if is_en
-            else f"Експортовано {count} тр. у {out_path.name}",
+            tr("status.exported_playlist", count=count, filename=out_path.name),
             6000,
         )
 
@@ -1271,10 +1195,9 @@ class MainWindow(QMainWindow):
         playlists = self._playlist_service.list_playlists()
         if not playlists:
             return
-        is_en = get_language().value == "en"
         path_str, selected_filter = QFileDialog.getSaveFileName(
             self,
-            "Backup Full Library" if is_en else "Бекап усієї бібліотеки",
+            tr("dialog.export.library_title"),
             str(Path.home() / "ytm_library_backup.json"),
             "JSON (*.json);;CSV (*.csv)",
         )
@@ -1293,9 +1216,12 @@ class MainWindow(QMainWindow):
             count = export_library_json(bundle, out_path)
 
         self._status_bar.showMessage(
-            f"Backed up {len(playlists)} playlists ({count} tracks) to {out_path.name}"
-            if is_en
-            else f"Збережено бекап: {len(playlists)} плейлистів ({count} тр.) у {out_path.name}",
+            tr(
+                "status.exported_library",
+                playlists=len(playlists),
+                tracks=count,
+                filename=out_path.name,
+            ),
             6000,
         )
 
@@ -1313,9 +1239,12 @@ class MainWindow(QMainWindow):
             self._sync_service.edit_playlist_metadata,
             lambda updated: (
                 self._reload_ui_from_cache(),
-                self._status_bar.showMessage(f"Оновлено плейлист «{updated.title}»", 5000),
+                self._status_bar.showMessage(
+                    tr("status.playlist_updated", title=updated.title),
+                    5000,
+                ),
             ),
-            f"Оновлення «{dlg.playlist_title}» на сервері…",
+            tr("status.updating_playlist", title=dlg.playlist_title),
             playlist_id,
             dlg.playlist_title,
             dlg.playlist_description,
@@ -1329,17 +1258,10 @@ class MainWindow(QMainWindow):
         if playlist is None or not playlist.is_editable:
             return
 
-        is_en = get_language().value == "en"
         answer = QMessageBox.question(
             self,
-            "Delete playlist?" if is_en else "Видалити плейлист?",
-            (
-                f"Permanently delete playlist «{playlist.title}» ({playlist.track_count} tracks) "
-                "on YouTube Music?"
-                if is_en
-                else f"Назавжди видалити плейлист «{playlist.title}» ({playlist.track_count} тр.) "
-                "на YouTube Music?"
-            ),
+            tr("dialog.playlist.delete_title"),
+            tr("dialog.playlist.delete_body", title=playlist.title, count=playlist.track_count),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -1351,13 +1273,11 @@ class MainWindow(QMainWindow):
             lambda deleted_title: (
                 self._reload_ui_from_cache(),
                 self._status_bar.showMessage(
-                    f"Deleted playlist «{deleted_title}»"
-                    if is_en
-                    else f"Плейлист «{deleted_title}» видалено на сервері",
+                    tr("status.playlist_deleted", title=deleted_title),
                     5000,
                 ),
             ),
-            f"Видалення плейлиста «{playlist.title}»…",
+            tr("status.deleting_playlist", title=playlist.title),
             playlist_id,
         )
 
@@ -1374,26 +1294,17 @@ class MainWindow(QMainWindow):
         try:
             ops = self._playlist_service.stage_remove_tracks(self._active_playlist_id, row_ids)
         except YtmManagerError as exc:
-            QMessageBox.warning(self, "Action unavailable", str(exc))
+            QMessageBox.warning(self, tr("common.action_unavailable"), str(exc))
             return
 
         self._clear_selection()
         self._reload_ui_from_cache()
-        is_liked = self._active_playlist_id == "LM"
-        is_en = get_language().value == "en"
-        if is_liked:
-            msg = (
-                f"Staged {len(ops)} unlikes. Click Sync to apply on server."
-                if is_en
-                else f"Додано в чергу зняття лайків: {len(ops)} тр."
-            )
-        else:
-            msg = (
-                f"Staged {len(ops)} removals. Click Sync to apply on server."
-                if is_en
-                else f"Додано в чергу видалення: {len(ops)} тр."
-            )
-        self._status_bar.showMessage(msg, 5000)
+        status_key = (
+            "status.staged_unlikes"
+            if self._active_playlist_id == "LM"
+            else "status.staged_removals"
+        )
+        self._status_bar.showMessage(tr(status_key, count=len(ops)), 5000)
         self._maybe_auto_sync()
 
     def _on_transfer_selected(self, mode: str) -> None:
@@ -1420,7 +1331,6 @@ class MainWindow(QMainWindow):
             return
 
         skip_dupes = dlg.skip_duplicates
-        is_en = get_language().value == "en"
         try:
             if mode == "move":
                 ops = self._playlist_service.stage_move_tracks(
@@ -1429,11 +1339,7 @@ class MainWindow(QMainWindow):
                     row_ids,
                     skip_duplicates=skip_dupes,
                 )
-                msg = (
-                    f"Staged {len(ops)} move operations"
-                    if is_en
-                    else f"Заплановано переміщення ({len(ops)} операцій)"
-                )
+                msg = tr("status.staged_moves", count=len(ops))
             else:
                 ops = self._playlist_service.stage_copy_tracks(
                     source_pid,
@@ -1443,19 +1349,11 @@ class MainWindow(QMainWindow):
                 )
                 skipped = len(row_ids) - len(ops)
                 if skipped > 0:
-                    msg = (
-                        f"Staged {len(ops)} copies (skipped {skipped} duplicates)"
-                        if is_en
-                        else f"Заплановано копіювання: {len(ops)} тр. (пропущено дублів: {skipped})"
-                    )
+                    msg = tr("status.staged_copies_skipped", count=len(ops), skipped=skipped)
                 else:
-                    msg = (
-                        f"Staged {len(ops)} track copies"
-                        if is_en
-                        else f"Заплановано копіювання: {len(ops)} тр."
-                    )
+                    msg = tr("status.staged_copies", count=len(ops))
         except YtmManagerError as exc:
-            QMessageBox.warning(self, "Action unavailable", str(exc))
+            QMessageBox.warning(self, tr("common.action_unavailable"), str(exc))
             return
 
         self._clear_selection()
@@ -1471,16 +1369,11 @@ class MainWindow(QMainWindow):
             return
 
         duplicates = self._playlist_service.find_duplicates(self._active_playlist_id)
-        is_en = get_language().value == "en"
         if not duplicates:
             QMessageBox.information(
                 self,
-                "No duplicates found" if is_en else "Дублікатів не знайдено",
-                (
-                    f"All tracks in «{playlist.title}» are unique."
-                    if is_en
-                    else f"У плейлисті «{playlist.title}» усі треки унікальні."
-                ),
+                tr("dialog.duplicates.none_title"),
+                tr("dialog.duplicates.none_body", playlist=playlist.title),
             )
             return
 
@@ -1493,7 +1386,7 @@ class MainWindow(QMainWindow):
             dlg.selected_row_ids,
         )
         self._reload_ui_from_cache()
-        self._status_bar.showMessage(f"Додано в чергу видалення дублікатів: {len(ops)} тр.", 5000)
+        self._status_bar.showMessage(tr("status.staged_dupes", count=len(ops)), 5000)
         self._maybe_auto_sync()
 
     def _on_open_ru_filter(self) -> None:
@@ -1525,15 +1418,12 @@ class MainWindow(QMainWindow):
                 dlg.selected_row_ids,
             )
             self._reload_ui_from_cache()
-            self._status_bar.showMessage(
-                f"Додано в чергу (Фільтр RU): {len(ops)} тр.",
-                6000,
-            )
+            self._status_bar.showMessage(tr("status.staged_ru", count=len(ops)), 6000)
             self._maybe_auto_sync()
         else:
             self._select_rows_by_id(set(dlg.selected_row_ids))
             self._status_bar.showMessage(
-                f"Виділено треків у таблиці: {len(dlg.selected_row_ids)}",
+                tr("status.selected_in_table", count=len(dlg.selected_row_ids)),
                 5000,
             )
 
@@ -1594,26 +1484,20 @@ class MainWindow(QMainWindow):
 
     def _open_track_in_player(self, track: PlaylistTrack) -> None:
         if track.video_id.startswith("vid_"):
-            self._status_bar.showMessage(
-                "У Demo-режимі використовуються тестові треки без посилань на YouTube Music.",
-                5000,
-            )
+            self._status_bar.showMessage(tr("demo.no_links"), 5000)
             return
         url = build_youtube_music_url(track.video_id, track.playlist_id)
         player = self._ensure_web_player()
         player.open_track(track, url)
-        self._status_bar.showMessage(f"Відкрито у вікні плеєра: {track.title}", 4000)
+        self._status_bar.showMessage(tr("status.opened_player", title=track.title), 4000)
 
     def _open_track_in_external_browser(self, track: PlaylistTrack) -> None:
         if track.video_id.startswith("vid_"):
-            self._status_bar.showMessage(
-                "У Demo-режимі використовуються тестові треки без посилань на YouTube Music.",
-                5000,
-            )
+            self._status_bar.showMessage(tr("demo.no_links"), 5000)
             return
         url = build_youtube_music_url(track.video_id, track.playlist_id)
         QDesktopServices.openUrl(QUrl(url))
-        self._status_bar.showMessage(f"Відкрито в зовнішньому браузері: {track.title}", 4000)
+        self._status_bar.showMessage(tr("status.opened_external", title=track.title), 4000)
 
     def _on_discard_selected(self) -> None:
         if self._busy:
@@ -1624,14 +1508,14 @@ class MainWindow(QMainWindow):
         reverted = self._playlist_service.discard_operations_for_rows(row_ids)
         if reverted:
             self._reload_ui_from_cache()
-            self._status_bar.showMessage(f"Скасовано локальних змін: {reverted}", 4000)
+            self._status_bar.showMessage(tr("status.discarded_count", count=reverted), 4000)
 
     def _on_discard_single_op(self, op_id: str) -> None:
         if self._busy:
             return
         if self._playlist_service.discard_operation(op_id):
             self._reload_ui_from_cache()
-            self._status_bar.showMessage("Локальну зміну скасовано", 3000)
+            self._status_bar.showMessage(tr("status.discarded_single"), 3000)
 
     def _on_discard_all_pending(self) -> None:
         if self._busy:
@@ -1639,7 +1523,7 @@ class MainWindow(QMainWindow):
         count = self._playlist_service.discard_all_pending()
         if count:
             self._reload_ui_from_cache()
-            self._status_bar.showMessage(f"Чергу очищено (скасовано змін: {count})", 4000)
+            self._status_bar.showMessage(tr("status.discarded_all", count=count), 4000)
 
     def _on_retry_single_op(self, op_id: str) -> None:
         if self._busy:
@@ -1658,7 +1542,7 @@ class MainWindow(QMainWindow):
     def _on_clear_history(self) -> None:
         removed = self._playlist_service.clear_accepted_history()
         self._reload_sync_panel()
-        self._status_bar.showMessage(f"Очищено записів журналу: {removed}", 3000)
+        self._status_bar.showMessage(tr("status.history_cleared", count=removed), 3000)
 
     def _maybe_auto_sync(self) -> None:
         if self._settings.auto_sync and self._sync_service is not None and not self._busy:
@@ -1708,8 +1592,8 @@ class MainWindow(QMainWindow):
                 self._status_bar.showMessage(message)
                 self._loading_step_lbl.setText(message)
             if not has_data:
-                self._playlist_title_lbl.setText(tr("loading_playlists"))
-                self._playlist_meta_lbl.setText(tr("fetching_server"))
+                self._playlist_title_lbl.setText(tr("header.loading_playlists"))
+                self._playlist_meta_lbl.setText(tr("header.fetching_server"))
         self._update_selection_bar()
 
     def _on_worker_progress(self, current: int, total: int, message: str) -> None:
@@ -1732,17 +1616,17 @@ class MainWindow(QMainWindow):
     def _on_worker_error(self, error_msg: str) -> None:
         self._set_busy(False)
         self._reload_ui_from_cache()
-        self._status_bar.showMessage("Operation error", 5000)
-        QMessageBox.critical(self, "Sync error", error_msg)
+        self._status_bar.showMessage(tr("common.operation_error"), 5000)
+        QMessageBox.critical(self, tr("common.sync_error"), error_msg)
 
     def _on_session_expired(self, detail_msg: str) -> None:
         self._set_busy(False)
         self._reload_ui_from_cache()
-        self._status_bar.showMessage(tr("session_expired_title"), 8000)
+        self._status_bar.showMessage(tr("session.expired_title"), 8000)
         answer = QMessageBox.warning(
             self,
-            tr("session_expired_title"),
-            f"{tr('session_expired_body')}\n\n{detail_msg}",
+            tr("session.expired_title"),
+            f"{tr('session.expired_body')}\n\n{detail_msg}",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,
         )
@@ -1756,13 +1640,13 @@ class MainWindow(QMainWindow):
         self._run_background(
             self._sync_service.pull_all,
             self._after_pull_all,
-            tr("loading_playlists"),
+            tr("header.loading_playlists"),
             pass_progress=True,
         )
 
     def _after_pull_all(self, playlists: list[Playlist]) -> None:
         self._reload_ui_from_cache()
-        self._status_bar.showMessage(f"Loaded playlists: {len(playlists)}", 5000)
+        self._status_bar.showMessage(tr("status.loaded_playlists", count=len(playlists)), 5000)
 
     def _on_open_sort_menu(self) -> None:
         if not self._active_playlist_id:
@@ -1771,27 +1655,18 @@ class MainWindow(QMainWindow):
         if playlist is None:
             return
 
-        is_en = get_language().value == "en"
         menu = QMenu(self)
 
-        local_hdr = menu.addAction(
-            "Local view (no server changes)"
-            if is_en
-            else "Локальний перегляд (без змін на сервері)"
-        )
+        local_hdr = menu.addAction(tr("menu.sort.local_header"))
         local_hdr.setEnabled(False)
 
-        act_pos_asc = QAction(
-            "Playlist order (1 → N)" if is_en else "Порядок у плейлисті (1 → N)", self
-        )
+        act_pos_asc = QAction(tr("menu.sort.pos_asc"), self)
         act_pos_asc.triggered.connect(
             lambda: self._table.sortByColumn(TrackTableModel.COL_INDEX, Qt.SortOrder.AscendingOrder)
         )
         menu.addAction(act_pos_asc)
 
-        act_pos_desc = QAction(
-            "Reverse order (N → 1)" if is_en else "Зворотний порядок (N → 1)", self
-        )
+        act_pos_desc = QAction(tr("menu.sort.pos_desc"), self)
         act_pos_desc.triggered.connect(
             lambda: self._table.sortByColumn(
                 TrackTableModel.COL_INDEX, Qt.SortOrder.DescendingOrder
@@ -1799,13 +1674,13 @@ class MainWindow(QMainWindow):
         )
         menu.addAction(act_pos_desc)
 
-        act_title = QAction("Title (A → Z)" if is_en else "Назва (А → Я)", self)
+        act_title = QAction(tr("menu.sort.title_asc"), self)
         act_title.triggered.connect(
             lambda: self._table.sortByColumn(TrackTableModel.COL_TITLE, Qt.SortOrder.AscendingOrder)
         )
         menu.addAction(act_title)
 
-        act_artist = QAction("Artist (A → Z)" if is_en else "Виконавець (А → Я)", self)
+        act_artist = QAction(tr("menu.sort.artist_asc"), self)
         act_artist.triggered.connect(
             lambda: self._table.sortByColumn(
                 TrackTableModel.COL_ARTIST, Qt.SortOrder.AscendingOrder
@@ -1816,38 +1691,20 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
 
         can_server_sort = bool(playlist.is_editable and self._sync_service is not None)
-        if is_en:
-            srv_lbl = (
-                "YouTube Music server sort"
-                if can_server_sort
-                else "Server sort (unavailable for Liked Songs)"
-            )
-            server_options: tuple[tuple[str, PlaylistSortMode], ...] = (
-                ("Date added: newest first", PlaylistSortMode.NEWEST_FIRST),
-                ("Date added: oldest first", PlaylistSortMode.NEWEST_LAST),
-                ("Title (on server)", PlaylistSortMode.TITLE),
-                ("Artist (on server)", PlaylistSortMode.ARTIST),
-                ("Manual order (on server)", PlaylistSortMode.MANUAL),
-            )
-        else:
-            srv_lbl = (
-                "Сортування на сервері YouTube Music"
-                if can_server_sort
-                else "Серверне сортування (недоступно для «Сподобалося»)"
-            )
-            server_options = (
-                ("За датою додавання: спочатку новіші", PlaylistSortMode.NEWEST_FIRST),
-                ("За датою додавання: спочатку старіші", PlaylistSortMode.NEWEST_LAST),
-                ("За назвою (на сервері)", PlaylistSortMode.TITLE),
-                ("За виконавцем (на сервері)", PlaylistSortMode.ARTIST),
-                ("Ручний порядок (на сервері)", PlaylistSortMode.MANUAL),
-            )
-
-        srv_hdr = menu.addAction(srv_lbl)
+        srv_hdr = menu.addAction(
+            tr("menu.sort.server_header" if can_server_sort else "menu.sort.server_unavailable")
+        )
         srv_hdr.setEnabled(False)
 
-        for label, mode in server_options:
-            act = QAction(label, self)
+        server_options: tuple[tuple[str, PlaylistSortMode], ...] = (
+            ("menu.sort.server_newest_first", PlaylistSortMode.NEWEST_FIRST),
+            ("menu.sort.server_newest_last", PlaylistSortMode.NEWEST_LAST),
+            ("menu.sort.server_title", PlaylistSortMode.TITLE),
+            ("menu.sort.server_artist", PlaylistSortMode.ARTIST),
+            ("menu.sort.server_manual", PlaylistSortMode.MANUAL),
+        )
+        for key, mode in server_options:
+            act = QAction(tr(key), self)
             act.setEnabled(can_server_sort and not self._busy)
             act.triggered.connect(lambda _=False, m=mode: self._on_server_sort(m))
             menu.addAction(act)
@@ -1862,7 +1719,7 @@ class MainWindow(QMainWindow):
         self._run_background(
             self._sync_service.sort_playlist_on_server,
             self._after_server_sort,
-            "Applying server sort order…",
+            tr("status.applying_sort"),
             pid,
             sort_mode,
         )
@@ -1870,7 +1727,7 @@ class MainWindow(QMainWindow):
     def _after_server_sort(self, tracks: list[Any]) -> None:
         self._table.sortByColumn(TrackTableModel.COL_INDEX, Qt.SortOrder.AscendingOrder)
         self._reload_ui_from_cache()
-        self._status_bar.showMessage(f"Server applied new order ({len(tracks)} tracks)", 5000)
+        self._status_bar.showMessage(tr("status.sort_applied", count=len(tracks)), 5000)
 
     def _on_refresh_current_playlist(self) -> None:
         if self._sync_service is None or not self._active_playlist_id:
@@ -1880,9 +1737,12 @@ class MainWindow(QMainWindow):
             self._sync_service.pull_playlist,
             lambda tracks: (
                 self._reload_ui_from_cache(),
-                self._status_bar.showMessage(f"Refreshed ({len(tracks)} tracks)", 4000),
+                self._status_bar.showMessage(
+                    tr("status.refreshed_playlist", count=len(tracks)),
+                    4000,
+                ),
             ),
-            "Refreshing playlist…",
+            tr("status.refreshing_playlist"),
             pid,
         )
 
@@ -1897,7 +1757,7 @@ class MainWindow(QMainWindow):
         self._run_background(
             self._sync_service.create_playlist,
             self._after_playlist_created,
-            f"Creating «{dlg.playlist_title}»…",
+            tr("status.creating_playlist", title=dlg.playlist_title),
             dlg.playlist_title,
             dlg.playlist_description,
             dlg.playlist_privacy,
@@ -1906,7 +1766,7 @@ class MainWindow(QMainWindow):
     def _after_playlist_created(self, created: Playlist) -> None:
         self._active_playlist_id = created.playlist_id
         self._reload_ui_from_cache()
-        self._status_bar.showMessage(f"Created «{created.title}» on server", 5000)
+        self._status_bar.showMessage(tr("status.playlist_created", title=created.title), 5000)
 
     def _on_push_pending(self) -> None:
         if self._sync_service is None:
@@ -1914,13 +1774,13 @@ class MainWindow(QMainWindow):
             return
         summary = self._playlist_service.get_sync_summary()
         if summary.pending == 0:
-            self._status_bar.showMessage(tr("all_synced_btn"), 3000)
+            self._status_bar.showMessage(tr("sync.all_synced_btn"), 3000)
             return
 
         self._run_background(
             self._sync_service.push_pending,
             self._after_push_pending,
-            f"Pushing {summary.pending} changes…",
+            tr("status.pushing_changes", count=summary.pending),
             pass_progress=True,
         )
 
@@ -1931,12 +1791,12 @@ class MainWindow(QMainWindow):
             return
         if report.failed == 0:
             self._status_bar.showMessage(
-                f"Server confirmed all changes: {report.accepted}/{report.total}",
+                tr("status.push_all_accepted", accepted=report.accepted, total=report.total),
                 6000,
             )
         else:
             self._status_bar.showMessage(
-                f"Accepted: {report.accepted}, failed: {report.failed}. Check Sync Activity.",
+                tr("status.push_partial", accepted=report.accepted, failed=report.failed),
                 8000,
             )
 

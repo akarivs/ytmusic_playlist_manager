@@ -25,9 +25,9 @@ from PySide6.QtWidgets import (
 
 from ytm_manager.config.settings import ThemeMode
 from ytm_manager.domain.models import Playlist
+from ytm_manager.i18n import get_language, tr
 from ytm_manager.ui.design.icons import icon
 from ytm_manager.ui.design.tokens import DesignTokens
-from ytm_manager.ui.i18n import get_language, tr
 
 PLAYLIST_OBJ_ROLE = Qt.ItemDataRole.UserRole + 10
 
@@ -99,10 +99,10 @@ class _PlaylistItemDelegate(QStyledItemDelegate):
         badge_bg = c.pending_bg
         badge_fg = c.pending_fg
         if pl.failed_count > 0:
-            badge_text = tr("failed_short", count=pl.failed_count)
+            badge_text = tr("sidebar.failed_short", count=pl.failed_count)
             badge_bg, badge_fg = c.failed_bg, c.failed_fg
         elif pl.pending_count > 0:
-            badge_text = tr("pending_short", count=pl.pending_count)
+            badge_text = tr("sidebar.pending_short", count=pl.pending_count)
             badge_bg, badge_fg = c.pending_bg, c.pending_fg
 
         if badge_text:
@@ -149,9 +149,9 @@ class _PlaylistItemDelegate(QStyledItemDelegate):
             elided_title,
         )
 
-        sub_text = tr("tracks_count", count=pl.track_count)
+        sub_text = tr("sidebar.tracks_count", count=pl.track_count)
         if pl.playlist_id == "LM":
-            sub_text += f" · {tr('liked_badge')}"
+            sub_text += f" · {tr('sidebar.liked_badge')}"
         painter.setFont(sub_font)
         painter.setPen(QColor(c.on_primary_container if is_selected else c.on_surface_variant))
         elided_sub = sfm.elidedText(sub_text, Qt.TextElideMode.ElideRight, text_w)
@@ -218,7 +218,7 @@ class PlaylistSidebar(QFrame):
         brand_row.addWidget(self._account_btn)
         layout.addLayout(brand_row)
 
-        self._provider_label = QLabel(tr("not_connected"))
+        self._provider_label = QLabel(tr("sidebar.not_connected"))
         self._provider_label.setObjectName("captionText")
         layout.addWidget(self._provider_label)
 
@@ -293,17 +293,17 @@ class PlaylistSidebar(QFrame):
         layout.addLayout(footer)
 
     def retranslate_ui(self) -> None:
-        self._account_btn.setToolTip(tr("account_tip"))
-        self._pull_all_btn.setText(tr("refresh_all"))
-        self._pull_all_btn.setToolTip(tr("refresh_all_tip"))
-        self._global_search_btn.setToolTip(tr("global_search_tip"))
-        self._new_pl_btn.setToolTip(tr("new_playlist_tip"))
-        self._search_edit.setPlaceholderText(tr("filter_playlists"))
-        self._list_caption.setText(tr("playlists_caption", count=len(self._playlists)))
-        self._scale_combo.setToolTip(tr("scale_label").rstrip(":"))
+        self._account_btn.setToolTip(tr("sidebar.account_tip"))
+        self._pull_all_btn.setText(tr("sidebar.refresh_all"))
+        self._pull_all_btn.setToolTip(tr("sidebar.refresh_all_tip"))
+        self._global_search_btn.setToolTip(tr("sidebar.global_search_tip"))
+        self._new_pl_btn.setToolTip(tr("sidebar.new_playlist_tip"))
+        self._search_edit.setPlaceholderText(tr("sidebar.filter_playlists"))
+        self._list_caption.setText(tr("sidebar.playlists_caption", count=len(self._playlists)))
+        self._scale_combo.setToolTip(tr("sidebar.scale_tip"))
         self._lang_btn.setText(get_language().value.upper())
-        self._lang_btn.setToolTip(tr("lang_tip"))
-        self._theme_btn.setToolTip(tr("theme_tip"))
+        self._lang_btn.setToolTip(tr("sidebar.lang_tip"))
+        self._theme_btn.setToolTip(tr("sidebar.theme_tip"))
         self._render_list()
 
     def apply_tokens(self, tokens: DesignTokens) -> None:
@@ -355,7 +355,7 @@ class PlaylistSidebar(QFrame):
         self._playlists = list(playlists)
         if selected_id is not None:
             self._selected_id = selected_id
-        self._list_caption.setText(tr("playlists_caption", count=len(self._playlists)))
+        self._list_caption.setText(tr("sidebar.playlists_caption", count=len(self._playlists)))
         self._render_list()
 
     def select_playlist(self, playlist_id: str) -> None:
@@ -381,7 +381,7 @@ class PlaylistSidebar(QFrame):
             item.setData(Qt.ItemDataRole.UserRole, pl.playlist_id)
             item.setData(PLAYLIST_OBJ_ROLE, pl)
             item.setSizeHint(QSize(0, self._tokens.px(58)))
-            item.setToolTip(f"{pl.title} ({tr('tracks_count', count=pl.track_count)})")
+            item.setToolTip(f"{pl.title} ({tr('sidebar.tracks_count', count=pl.track_count)})")
 
             self._list.addItem(item)
             if pl.playlist_id == self._selected_id:
@@ -400,18 +400,18 @@ class PlaylistSidebar(QFrame):
             return
 
         menu = QMenu(self)
-        act_export = QAction(tr("ctx_export_playlist"), self)
+        act_export = QAction(tr("sidebar.ctx_export_playlist"), self)
         act_export.triggered.connect(lambda: self.export_playlist_requested.emit(pl.playlist_id))
         menu.addAction(act_export)
 
         if pl.is_editable:
             menu.addSeparator()
-            act_edit = QAction(tr("ctx_edit_playlist"), self)
+            act_edit = QAction(tr("sidebar.ctx_edit_playlist"), self)
             act_edit.setEnabled(not self._busy)
             act_edit.triggered.connect(lambda: self.edit_playlist_requested.emit(pl.playlist_id))
             menu.addAction(act_edit)
 
-            act_delete = QAction(tr("ctx_delete_playlist"), self)
+            act_delete = QAction(tr("sidebar.ctx_delete_playlist"), self)
             act_delete.setEnabled(not self._busy)
             act_delete.triggered.connect(
                 lambda: self.delete_playlist_requested.emit(pl.playlist_id)

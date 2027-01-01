@@ -9,9 +9,9 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
 from ytm_manager.domain.models import TrackSyncState
+from ytm_manager.i18n import tr
 from ytm_manager.ui.design.icons import icon
 from ytm_manager.ui.design.tokens import DesignTokens
-from ytm_manager.ui.i18n import tr
 from ytm_manager.ui.models.track_model import MEMBERSHIP_ROLE, SYNC_STATE_ROLE, status_label
 
 
@@ -94,7 +94,7 @@ class SyncStatusDelegate(QStyledItemDelegate):
             painter.drawText(
                 text_rect,
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                tr("st_synced"),
+                tr("table.status.synced"),
             )
             painter.restore()
             return
@@ -155,7 +155,7 @@ class SyncStatusDelegate(QStyledItemDelegate):
 
 
 class PlaylistMembershipDelegate(QStyledItemDelegate):
-    """Paints a 6px tonal 'Без плейлиста' badge or crisp playlist names for Liked tracks."""
+    """Paints a 6px tonal 'Not in playlist' badge or crisp playlist names for Liked tracks."""
 
     def __init__(self, tokens: DesignTokens, parent: Any = None) -> None:
         super().__init__(parent)
@@ -200,7 +200,7 @@ class PlaylistMembershipDelegate(QStyledItemDelegate):
         pad_x = self._tokens.space_2
 
         if not memberships:
-            label = tr("no_playlist_badge")
+            label = tr("table.no_playlist")
             font = QFont()
             font.setPointSizeF(self._tokens.typography.label_medium)
             font.setWeight(QFont.Weight.DemiBold)

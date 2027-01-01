@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from ytm_manager.domain.exceptions import AuthError
+from ytm_manager.i18n import tr
 from ytm_manager.infrastructure.youtube.auth import (
     create_browser_auth_file,
     create_browser_auth_from_cookies,
@@ -61,56 +62,52 @@ class AuthDialog(QDialog):
         self.selected_auth_path: Path | None = None
         self.use_demo_mode: bool = False
 
-        self.setWindowTitle("Підключення YouTube Music")
+        self.setWindowTitle(tr("dialog.auth.window_title"))
         self.setMinimumSize(tokens.px(740), tokens.px(600))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(tokens.space_6, tokens.space_6, tokens.space_6, tokens.space_6)
         layout.setSpacing(tokens.space_4)
 
-        title = QLabel("Підключіть акаунт YouTube Music")
+        title = QLabel(tr("dialog.auth.heading"))
         title.setObjectName("headlineTitle")
         layout.addWidget(title)
 
-        subtitle = QLabel(
-            "Дані авторизації зберігаються локально з правами 0600 і використовуються лише для "
-            "прямих запитів до YouTube Music. Ви також можете відкрити Demo-режим без акаунта."
-        )
+        subtitle = QLabel(tr("dialog.auth.subtitle"))
         subtitle.setObjectName("mutedText")
         subtitle.setWordWrap(True)
         layout.addWidget(subtitle)
 
         self._tabs = QTabWidget()
-        self._tabs.addTab(self._build_headers_tab(), "Copy as fetch / cURL (надійно)")
+        self._tabs.addTab(self._build_headers_tab(), tr("dialog.auth.tab_headers"))
         self._embedded_tab_index = -1
         if web_profile_dir is not None:
             self._embedded_tab_index = self._tabs.addTab(
                 self._build_embedded_login_tab(),
-                "Увійти прямо тут",
+                tr("dialog.auth.tab_embedded"),
             )
         self._file_tab_index = self._tabs.addTab(
             self._build_file_tab(current_auth_path),
-            "Готовий файл browser.json",
+            tr("dialog.auth.tab_file"),
         )
         self._tabs.currentChanged.connect(self._on_tab_changed)
         layout.addWidget(self._tabs, 1)
 
-        # Action footer
         footer = QHBoxLayout()
         footer.setSpacing(tokens.space_2)
 
-        demo_btn = QPushButton("Спробувати Demo-режим")
+        demo_btn = QPushButton(tr("common.try_demo"))
         demo_btn.setObjectName("tonalButton")
         demo_btn.clicked.connect(self._on_demo)
         footer.addWidget(demo_btn)
 
         footer.addStretch(1)
 
-        cancel_btn = QPushButton("Скасувати")
+        cancel_btn = QPushButton(tr("common.cancel"))
         cancel_btn.clicked.connect(self.reject)
         footer.addWidget(cancel_btn)
 
-        self._connect_btn = QPushButton("Підключити")
+        self._connect_btn = QPushButton(tr("common.connect"))
         self._connect_btn.setObjectName("primaryButton")
         self._connect_btn.clicked.connect(self._on_connect)
         footer.addWidget(self._connect_btn)
@@ -130,26 +127,14 @@ class AuthDialog(QDialog):
         g_layout.setContentsMargins(t.space_4, t.space_3, t.space_4, t.space_3)
         g_layout.setSpacing(t.space_1)
 
-        steps = QLabel(
-            "1. Відкрийте music.youtube.com у Chrome або Firefox (увійдіть в акаунт).\n"
-            "2. Натисніть F12 → Network → у фільтрі введіть «browse».\n"
-            "3. На сторінці YouTube Music клікніть «Бібліотека» (Library) — "
-            "у списку з'явиться POST-запит browse.\n"
-            "4. У Chrome: правий клік по browse → Copy → Copy as fetch (Node.js) "
-            "або Copy as cURL (bash).\n"
-            "   У Firefox: правий клік по browse → Copy → Copy Request Headers.\n"
-            "5. Вставте скопійоване нижче та натисніть «Підключити»."
-        )
+        steps = QLabel(tr("dialog.auth.steps"))
         steps.setObjectName("mutedText")
         steps.setWordWrap(True)
         g_layout.addWidget(steps)
         vbox.addWidget(guide_card)
 
         self._headers_edit = QPlainTextEdit()
-        self._headers_edit.setPlaceholderText(
-            "Вставте сюди Copy as fetch (Node.js), Copy as cURL (bash) з Chrome\n"
-            "або Request Headers із Firefox..."
-        )
+        self._headers_edit.setPlaceholderText(tr("dialog.auth.headers_placeholder"))
         vbox.addWidget(self._headers_edit, 1)
         return tab
 
@@ -163,14 +148,11 @@ class AuthDialog(QDialog):
         top_row = QHBoxLayout()
         top_row.setSpacing(t.space_2)
 
-        self._web_status_pill = QLabel("Очікування входу…")
+        self._web_status_pill = QLabel(tr("dialog.auth.web_waiting"))
         self._web_status_pill.setObjectName("pillPending")
         top_row.addWidget(self._web_status_pill)
 
-        note = QLabel(
-            "Увійдіть у YouTube Music нижче — cookies підхопляться автоматично. "
-            "Якщо Google заблокує вбудований браузер, скористайтесь першою вкладкою."
-        )
+        note = QLabel(tr("dialog.auth.web_note"))
         note.setObjectName("captionText")
         note.setWordWrap(True)
         top_row.addWidget(note, 1)
@@ -240,7 +222,7 @@ class AuthDialog(QDialog):
 
     def _update_web_auth_status(self) -> None:
         if self._has_valid_web_session():
-            self._web_status_pill.setText("Сесію знайдено — натисніть «Підключити»")
+            self._web_status_pill.setText(tr("dialog.auth.web_ready"))
             self._web_status_pill.setObjectName("pillSynced")
             self._web_status_pill.style().unpolish(self._web_status_pill)
             self._web_status_pill.style().polish(self._web_status_pill)
@@ -252,10 +234,7 @@ class AuthDialog(QDialog):
         vbox.setContentsMargins(0, t.space_4, 0, 0)
         vbox.setSpacing(t.space_3)
 
-        desc = QLabel(
-            "Якщо ви вже створювали файл browser.json або oauth.json через ytmusicapi, "
-            "оберіть його нижче."
-        )
+        desc = QLabel(tr("dialog.auth.file_desc"))
         desc.setObjectName("mutedText")
         desc.setWordWrap(True)
         vbox.addWidget(desc)
@@ -266,7 +245,7 @@ class AuthDialog(QDialog):
         self._file_input.setPlaceholderText(str(self._default_auth_path))
         row.addWidget(self._file_input, 1)
 
-        browse_btn = QPushButton("Огляд…")
+        browse_btn = QPushButton(tr("common.browse"))
         browse_btn.clicked.connect(self._on_browse)
         row.addWidget(browse_btn)
         vbox.addLayout(row)
@@ -276,7 +255,7 @@ class AuthDialog(QDialog):
     def _on_browse(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self,
-            "Оберіть файл авторизації YouTube Music",
+            tr("dialog.auth.file_picker_title"),
             str(self._default_auth_path.parent),
             "JSON files (*.json);;All files (*)",
         )
@@ -305,7 +284,7 @@ class AuthDialog(QDialog):
             else:
                 path_text = self._file_input.text().strip()
                 if not path_text:
-                    raise AuthError("Вкажіть шлях до файлу JSON.")
+                    raise AuthError(tr("dialog.auth.file_missing"))
                 auth_path = Path(path_text).expanduser()
                 validate_auth_file(auth_path)
                 self.selected_auth_path = auth_path
@@ -313,7 +292,7 @@ class AuthDialog(QDialog):
             self._cleanup_web()
             self.accept()
         except AuthError as exc:
-            QMessageBox.warning(self, "Помилка авторизації", str(exc))
+            QMessageBox.warning(self, tr("common.auth_error"), str(exc))
 
     def _cleanup_web(self) -> None:
         if self._web_view is not None and self._web_page is not None:

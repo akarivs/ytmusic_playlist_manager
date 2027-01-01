@@ -14,8 +14,8 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor, QFont
 
 from ytm_manager.domain.models import PlaylistTrack, TrackSyncState
+from ytm_manager.i18n import tr
 from ytm_manager.ui.design.tokens import DesignTokens
-from ytm_manager.ui.i18n import tr
 
 TRACK_ROLE = Qt.ItemDataRole.UserRole + 1
 ROW_ID_ROLE = Qt.ItemDataRole.UserRole + 2
@@ -24,30 +24,30 @@ SORT_VALUE_ROLE = Qt.ItemDataRole.UserRole + 4
 MEMBERSHIP_ROLE = Qt.ItemDataRole.UserRole + 5
 
 _STATUS_KEY_MAP: dict[TrackSyncState, str] = {
-    TrackSyncState.SYNCED: "st_synced",
-    TrackSyncState.PENDING_ADD: "st_pending_add",
-    TrackSyncState.PENDING_REMOVE: "st_pending_remove",
-    TrackSyncState.SYNCING: "st_syncing",
-    TrackSyncState.FAILED: "st_failed",
+    TrackSyncState.SYNCED: "table.status.synced",
+    TrackSyncState.PENDING_ADD: "table.status.pending_add",
+    TrackSyncState.PENDING_REMOVE: "table.status.pending_remove",
+    TrackSyncState.SYNCING: "table.status.syncing",
+    TrackSyncState.FAILED: "table.status.failed",
 }
 
 
 def status_label(state: TrackSyncState) -> str:
     """Return translated label for a TrackSyncState."""
-    return tr(_STATUS_KEY_MAP.get(state, "st_synced"))
+    return tr(_STATUS_KEY_MAP.get(state, "table.status.synced"))
 
 
 class TrackTableModel(QAbstractTableModel):
     """Table model displaying tracks with live local/server sync states."""
 
     COLUMN_KEYS = (
-        "col_index",
-        "col_title",
-        "col_artist",
-        "col_album",
-        "col_playlists",
-        "col_duration",
-        "col_status",
+        "table.col.index",
+        "table.col.title",
+        "table.col.artist",
+        "table.col.album",
+        "table.col.playlists",
+        "table.col.duration",
+        "table.col.status",
     )
     COL_INDEX = 0
     COL_TITLE = 1
@@ -113,10 +113,7 @@ class TrackTableModel(QAbstractTableModel):
             if role == Qt.ItemDataRole.DisplayRole and 0 <= section < len(self.COLUMN_KEYS):
                 return tr(self.COLUMN_KEYS[section])
             if role == Qt.ItemDataRole.ToolTipRole and section == self.COL_INDEX:
-                return (
-                    "Порядковий номер треку в плейлисті YouTube Music. "
-                    "Клікніть, щоб перемкнути прямий / зворотний порядок."
-                )
+                return tr("table.index_tip")
             if role == Qt.ItemDataRole.TextAlignmentRole:
                 if section == self.COL_DURATION:
                     return Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
@@ -177,7 +174,7 @@ class TrackTableModel(QAbstractTableModel):
             if col == self.COL_PLAYLISTS:
                 pls = self._memberships.get(track.video_id, [])
                 if not pls:
-                    return tr("no_playlist_badge")
+                    return tr("table.no_playlist")
                 if len(pls) <= 2:
                     return ", ".join(pls)
                 return f"{pls[0]}, {pls[1]} (+{len(pls) - 2})"
@@ -190,19 +187,16 @@ class TrackTableModel(QAbstractTableModel):
             if col == self.COL_PLAYLISTS:
                 pls = self._memberships.get(track.video_id, [])
                 if not pls:
-                    return "Цей трек ще не додано до жодного іншого плейлиста."
-                return "Є в плейлистах:\n• " + "\n• ".join(pls)
+                    return tr("table.tooltip.no_playlist")
+                return tr("table.tooltip.in_playlists", playlists="\n• ".join(pls))
             if track.last_error:
-                return f"Помилка сервера: {track.last_error}"
+                return tr("table.tooltip.server_error", error=track.last_error)
             if track.sync_state == TrackSyncState.PENDING_REMOVE:
-                return (
-                    "Позначено для видалення. Натисніть «Синхронізувати» "
-                    "для підтвердження на сервері."
-                )
+                return tr("table.tooltip.pending_remove")
             if track.sync_state == TrackSyncState.PENDING_ADD:
-                return "Локально додано. Очікує відправки на сервер YouTube Music."
+                return tr("table.tooltip.pending_add")
             if not track.is_available:
-                return "Трек позначено як недоступний на YouTube Music."
+                return tr("table.tooltip.unavailable")
             return f"{track.title} — {track.artists}"
 
         if role == Qt.ItemDataRole.TextAlignmentRole:

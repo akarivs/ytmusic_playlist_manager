@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ytm_manager.i18n import tr
 from ytm_manager.ui.design.tokens import DesignTokens
-from ytm_manager.ui.i18n import get_language
 
 
 class ArtistsDialog(QDialog):
@@ -33,8 +33,7 @@ class ArtistsDialog(QDialog):
         self._ranked = ranked_artists
         self.selected_artist: str | None = None
 
-        is_en = get_language().value == "en"
-        self.setWindowTitle("Top Artists" if is_en else "Виконавці плейлиста")
+        self.setWindowTitle(tr("dialog.artists.window_title"))
         self.setMinimumSize(tokens.px(480), tokens.px(480))
 
         layout = QVBoxLayout(self)
@@ -42,25 +41,19 @@ class ArtistsDialog(QDialog):
         layout.setSpacing(tokens.space_3)
 
         heading = QLabel(
-            f"Artists in «{playlist_title}» ({len(ranked_artists)})"
-            if is_en
-            else f"Виконавці в «{playlist_title}» ({len(ranked_artists)})"
+            tr("dialog.artists.heading", playlist=playlist_title, count=len(ranked_artists))
         )
         heading.setObjectName("sectionTitle")
         layout.addWidget(heading)
 
-        subtitle = QLabel(
-            "Select an artist to highlight all their tracks in the table for bulk actions."
-            if is_en
-            else "Оберіть виконавця, щоб виділити всі його треки в таблиці для масових дій."
-        )
+        subtitle = QLabel(tr("dialog.artists.subtitle"))
         subtitle.setObjectName("mutedText")
         subtitle.setWordWrap(True)
         layout.addWidget(subtitle)
 
         self._search = QLineEdit()
         self._search.setObjectName("searchField")
-        self._search.setPlaceholderText("Filter artists…" if is_en else "Пошук виконавця…")
+        self._search.setPlaceholderText(tr("dialog.artists.search_placeholder"))
         self._search.textChanged.connect(self._populate)
         layout.addWidget(self._search)
 
@@ -71,13 +64,11 @@ class ArtistsDialog(QDialog):
 
         footer = QHBoxLayout()
         footer.addStretch(1)
-        close_btn = QPushButton("Close" if is_en else "Закрити")
+        close_btn = QPushButton(tr("common.close"))
         close_btn.clicked.connect(self.reject)
         footer.addWidget(close_btn)
 
-        self._select_btn = QPushButton(
-            "Select tracks in table" if is_en else "Виділити треки в таблиці"
-        )
+        self._select_btn = QPushButton(tr("dialog.artists.confirm"))
         self._select_btn.setObjectName("primaryButton")
         self._select_btn.clicked.connect(self._on_select)
         footer.addWidget(self._select_btn)
@@ -87,13 +78,11 @@ class ArtistsDialog(QDialog):
 
     def _populate(self, query: str) -> None:
         q = query.strip().lower()
-        is_en = get_language().value == "en"
-        unit = "tracks" if is_en else "тр."
         self._list.clear()
         for name, count in self._ranked:
             if q and q not in name.lower():
                 continue
-            item = QListWidgetItem(f"{name}  ·  {count} {unit}")
+            item = QListWidgetItem(tr("dialog.artists.list_item", artist=name, count=count))
             item.setData(Qt.ItemDataRole.UserRole, name)
             self._list.addItem(item)
         if self._list.count() > 0:

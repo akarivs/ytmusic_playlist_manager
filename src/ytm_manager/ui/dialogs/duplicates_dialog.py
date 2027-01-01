@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from ytm_manager.domain.models import PlaylistTrack
+from ytm_manager.i18n import tr
 from ytm_manager.ui.design.tokens import DesignTokens
 
 
@@ -31,21 +32,18 @@ class DuplicatesDialog(QDialog):
         super().__init__(parent)
         self.selected_row_ids: list[str] = []
 
-        self.setWindowTitle("Пошук дублікатів")
+        self.setWindowTitle(tr("dialog.duplicates.window_title"))
         self.setMinimumSize(tokens.px(540), tokens.px(440))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(tokens.space_6, tokens.space_6, tokens.space_6, tokens.space_6)
         layout.setSpacing(tokens.space_3)
 
-        heading = QLabel(f"Знайдено дублікатів: {len(duplicates)}")
+        heading = QLabel(tr("dialog.duplicates.heading", count=len(duplicates)))
         heading.setObjectName("sectionTitle")
         layout.addWidget(heading)
 
-        subtitle = QLabel(
-            f"У плейлисті «{playlist_title}» залишиться перше входження кожного треку. "
-            "Позначте копії, які слід додати в чергу видалення."
-        )
+        subtitle = QLabel(tr("dialog.duplicates.subtitle", playlist=playlist_title))
         subtitle.setObjectName("mutedText")
         subtitle.setWordWrap(True)
         layout.addWidget(subtitle)
@@ -65,11 +63,11 @@ class DuplicatesDialog(QDialog):
 
         footer = QHBoxLayout()
         footer.addStretch(1)
-        cancel_btn = QPushButton("Скасувати")
+        cancel_btn = QPushButton(tr("common.cancel"))
         cancel_btn.clicked.connect(self.reject)
         footer.addWidget(cancel_btn)
 
-        confirm_btn = QPushButton("Позначити для видалення")
+        confirm_btn = QPushButton(tr("dialog.duplicates.confirm"))
         confirm_btn.setObjectName("dangerTonalButton")
         confirm_btn.clicked.connect(self._on_confirm)
         footer.addWidget(confirm_btn)

@@ -23,19 +23,19 @@ from ytm_manager.domain.models import (
     SyncOperation,
     SyncSummary,
 )
+from ytm_manager.i18n import tr
 from ytm_manager.ui.design.icons import icon
 from ytm_manager.ui.design.tokens import DesignTokens
-from ytm_manager.ui.i18n import get_language, tr
 
 _OP_TYPE_KEYS: dict[OperationType, str] = {
-    OperationType.REMOVE_TRACK: "op_remove",
-    OperationType.UNLIKE_TRACK: "op_unlike",
-    OperationType.ADD_TRACK: "op_add",
-    OperationType.MOVE_TRACK: "op_move",
-    OperationType.CREATE_PLAYLIST: "op_create_pl",
-    OperationType.EDIT_PLAYLIST: "op_edit_pl",
-    OperationType.DELETE_PLAYLIST: "op_delete_pl",
-    OperationType.SORT_PLAYLIST: "op_sort_pl",
+    OperationType.REMOVE_TRACK: "sync.op.remove",
+    OperationType.UNLIKE_TRACK: "sync.op.unlike",
+    OperationType.ADD_TRACK: "sync.op.add",
+    OperationType.MOVE_TRACK: "sync.op.move",
+    OperationType.CREATE_PLAYLIST: "sync.op.create_playlist",
+    OperationType.EDIT_PLAYLIST: "sync.op.edit_playlist",
+    OperationType.DELETE_PLAYLIST: "sync.op.delete_playlist",
+    OperationType.SORT_PLAYLIST: "sync.op.sort_playlist",
 }
 
 
@@ -84,7 +84,6 @@ class SyncActivityPanel(QFrame):
         header_row.addStretch(1)
         layout.addLayout(header_row)
 
-        # Summary pills row
         pills_row = QHBoxLayout()
         pills_row.setSpacing(self._tokens.space_2)
         self._pill_pending = QLabel()
@@ -99,7 +98,6 @@ class SyncActivityPanel(QFrame):
         pills_row.addStretch(1)
         layout.addLayout(pills_row)
 
-        # Primary push CTA + auto-sync toggle
         self._sync_btn = QPushButton()
         self._sync_btn.setObjectName("primaryButton")
         self._sync_btn.clicked.connect(self.sync_now_requested.emit)
@@ -110,17 +108,13 @@ class SyncActivityPanel(QFrame):
         self._auto_sync_cb.toggled.connect(self.auto_sync_toggled.emit)
         layout.addWidget(self._auto_sync_cb)
 
-        # Tabs: Pending/Failed Queue vs Server-Confirmed History
         self._tabs = QTabWidget()
-
         self._queue_scroll, self._queue_container = self._create_scroll_list()
         self._history_scroll, self._history_container = self._create_scroll_list()
-
         self._tabs.addTab(self._queue_scroll, "")
         self._tabs.addTab(self._history_scroll, "")
         layout.addWidget(self._tabs, 1)
 
-        # Footer bulk controls
         footer = QHBoxLayout()
         footer.setSpacing(self._tokens.space_2)
 
@@ -158,11 +152,11 @@ class SyncActivityPanel(QFrame):
         return scroll, vbox
 
     def retranslate_ui(self) -> None:
-        self._title_lbl.setText(tr("sync_title"))
-        self._auto_sync_cb.setText(tr("auto_sync_cb"))
-        self._retry_all_btn.setText(tr("retry_errors_btn"))
-        self._discard_all_btn.setText(tr("discard_queue_btn"))
-        self._clear_hist_btn.setText(tr("clear_history_btn"))
+        self._title_lbl.setText(tr("sync.title"))
+        self._auto_sync_cb.setText(tr("sync.auto_sync"))
+        self._retry_all_btn.setText(tr("sync.retry_failed"))
+        self._discard_all_btn.setText(tr("sync.discard_queue"))
+        self._clear_hist_btn.setText(tr("sync.clear_history"))
         self.update_data(self._operations, self._summary)
 
     def apply_tokens(self, tokens: DesignTokens) -> None:
@@ -185,9 +179,9 @@ class SyncActivityPanel(QFrame):
         self._summary = summary
 
         pending_total = summary.pending + summary.syncing
-        self._pill_pending.setText(tr("pill_pending", count=pending_total))
-        self._pill_accepted.setText(tr("pill_accepted", count=summary.accepted))
-        self._pill_failed.setText(tr("pill_failed", count=summary.failed))
+        self._pill_pending.setText(tr("sync.pill_pending", count=pending_total))
+        self._pill_accepted.setText(tr("sync.pill_accepted", count=summary.accepted))
+        self._pill_failed.setText(tr("sync.pill_failed", count=summary.failed))
         self._pill_failed.setVisible(summary.failed > 0)
 
         queue_statuses = (
@@ -198,8 +192,8 @@ class SyncActivityPanel(QFrame):
         queue_ops = [op for op in self._operations if op.status in queue_statuses]
         accepted_ops = [op for op in self._operations if op.status == OperationStatus.ACCEPTED]
 
-        self._tabs.setTabText(0, tr("tab_queue", count=len(queue_ops)))
-        self._tabs.setTabText(1, tr("tab_confirmed", count=len(accepted_ops)))
+        self._tabs.setTabText(0, tr("sync.tab_queue", count=len(queue_ops)))
+        self._tabs.setTabText(1, tr("sync.tab_confirmed", count=len(accepted_ops)))
 
         self._refresh_buttons()
         self._rebuild_cards()
@@ -210,11 +204,11 @@ class SyncActivityPanel(QFrame):
         pending_count = self._summary.pending
         enabled = not self._busy and pending_count > 0
         if pending_count > 0:
-            self._sync_btn.setText(tr("sync_now_btn", count=pending_count))
+            self._sync_btn.setText(tr("sync.push_btn", count=pending_count))
             ic_color = c.on_primary if enabled else c.on_surface_variant
             self._sync_btn.setIcon(icon("cloud_upload", ic_color, ic_size))
         else:
-            self._sync_btn.setText(tr("all_synced_btn"))
+            self._sync_btn.setText(tr("sync.all_synced_btn"))
             self._sync_btn.setIcon(icon("check", c.on_surface_variant, ic_size))
         self._sync_btn.setIconSize(QSize(ic_size, ic_size))
         self._sync_btn.setEnabled(enabled)
@@ -239,11 +233,11 @@ class SyncActivityPanel(QFrame):
         queue_ops = [op for op in self._operations if op.status in queue_statuses]
         accepted_ops = [op for op in self._operations if op.status == OperationStatus.ACCEPTED]
 
-        self._populate_container(self._queue_container, queue_ops, empty_text=tr("queue_empty"))
         self._populate_container(
-            self._history_container,
-            accepted_ops,
-            empty_text=tr("history_empty"),
+            self._queue_container, queue_ops, empty_text=tr("sync.queue_empty")
+        )
+        self._populate_container(
+            self._history_container, accepted_ops, empty_text=tr("sync.history_empty")
         )
 
     def _populate_container(
@@ -281,14 +275,12 @@ class SyncActivityPanel(QFrame):
 
     def _build_op_card(self, op: SyncOperation) -> QFrame:
         t = self._tokens
-        is_en = get_language().value == "en"
         card = QFrame()
         card.setObjectName("opCard")
         c_layout = QVBoxLayout(card)
         c_layout.setContentsMargins(t.space_3, t.space_3, t.space_3, t.space_3)
         c_layout.setSpacing(t.space_1)
 
-        # Row 1: Operation type + Status pill
         top_row = QHBoxLayout()
         top_row.setSpacing(t.space_2)
 
@@ -300,23 +292,20 @@ class SyncActivityPanel(QFrame):
 
         pill = QLabel()
         if op.status == OperationStatus.ACCEPTED:
-            prefix = "Accepted" if is_en else "Прийнято"
-            pill.setText(f"{prefix} · {_fmt_local_time(op.accepted_at)}")
+            pill.setText(tr("sync.card.accepted", time=_fmt_local_time(op.accepted_at)))
             pill.setObjectName("pillSynced")
         elif op.status == OperationStatus.SYNCING:
-            pill.setText("Sending…" if is_en else "Відправка…")
+            pill.setText(tr("sync.card.sending"))
             pill.setObjectName("pillSyncing")
         elif op.status == OperationStatus.FAILED:
-            prefix = "Failed" if is_en else "Помилка"
-            pill.setText(f"{prefix} (×{op.attempts})")
+            pill.setText(tr("sync.card.failed", attempts=op.attempts))
             pill.setObjectName("pillFailed")
         else:
-            pill.setText("Pending" if is_en else "Очікує")
+            pill.setText(tr("sync.card.pending"))
             pill.setObjectName("pillPending")
         top_row.addWidget(pill)
         c_layout.addLayout(top_row)
 
-        # Row 2: Track title
         track_lbl = QLabel(op.track_title)
         track_lbl.setWordWrap(True)
         font = track_lbl.font()
@@ -324,25 +313,16 @@ class SyncActivityPanel(QFrame):
         track_lbl.setFont(font)
         c_layout.addWidget(track_lbl)
 
-        # Row 3: Context (playlist route or server confirmation)
         if op.status == OperationStatus.ACCEPTED and op.server_message:
             detail_text = op.server_message
         elif op.op_type == OperationType.MOVE_TRACK:
             detail_text = f"«{op.source_playlist_title}» → «{op.target_playlist_title}»"
         elif op.op_type == OperationType.ADD_TRACK:
-            detail_text = (
-                f"To «{op.target_playlist_title}»"
-                if is_en
-                else f"У плейлист «{op.target_playlist_title}»"
-            )
+            detail_text = tr("sync.card.to_playlist", playlist=op.target_playlist_title or "")
         elif op.op_type == OperationType.UNLIKE_TRACK:
-            detail_text = "Unlike from Liked Songs" if is_en else "Зняти лайк зі «Сподобалося»"
+            detail_text = tr("sync.card.unlike_detail")
         else:
-            detail_text = (
-                f"From «{op.source_playlist_title}»"
-                if is_en
-                else f"Із плейлиста «{op.source_playlist_title}»"
-            )
+            detail_text = tr("sync.card.from_playlist", playlist=op.source_playlist_title)
 
         if op.track_artists:
             detail_text = f"{op.track_artists} · {detail_text}"
@@ -352,7 +332,6 @@ class SyncActivityPanel(QFrame):
         detail_lbl.setWordWrap(True)
         c_layout.addWidget(detail_lbl)
 
-        # Error block if failed
         if op.status == OperationStatus.FAILED and op.error_message:
             err_lbl = QLabel(op.error_message)
             err_style = (
@@ -362,14 +341,13 @@ class SyncActivityPanel(QFrame):
             err_lbl.setWordWrap(True)
             c_layout.addWidget(err_lbl)
 
-        # Row 4: Per-card actions for pending/failed
         if op.status in (OperationStatus.PENDING, OperationStatus.FAILED):
             btn_row = QHBoxLayout()
             btn_row.setSpacing(t.space_2)
             btn_row.addStretch(1)
 
             if op.status == OperationStatus.FAILED:
-                retry_btn = QPushButton(tr("retry_btn"))
+                retry_btn = QPushButton(tr("sync.retry_btn"))
                 retry_btn.setObjectName("smallActionButton")
                 retry_btn.setEnabled(not self._busy)
                 retry_btn.clicked.connect(
@@ -377,7 +355,7 @@ class SyncActivityPanel(QFrame):
                 )
                 btn_row.addWidget(retry_btn)
 
-            discard_btn = QPushButton(tr("cancel"))
+            discard_btn = QPushButton(tr("common.cancel"))
             discard_btn.setObjectName("textButton")
             discard_btn.setEnabled(not self._busy)
             discard_btn.clicked.connect(

@@ -70,6 +70,11 @@ src/ytm_manager/
 │   ├── models.py                   # Pure dataclasses and enums (zero UI dependencies)
 │   ├── exceptions.py               # Typed domain exception hierarchy
 │   └── ru_filter.py                # Customizable Russian-language/origin track detector
+├── i18n/
+│   ├── loader.py                   # Cached locale catalog loader & tr() lookup with fallback
+│   └── locales/
+│       ├── en.json                 # English UI translation catalog
+│       └── uk.json                 # Ukrainian UI translation catalog
 ├── infrastructure/
 │   ├── logging_setup.py            # Rotating file + console logging
 │   ├── storage/repository.py       # Thread-safe SQLite WAL repository & sync outbox
@@ -79,13 +84,14 @@ src/ytm_manager/
 │       ├── client.py               # Live ytmusicapi adapter
 │       └── demo_provider.py        # Isolated in-memory sandbox server for Demo mode
 ├── services/
+│   ├── export_service.py           # CSV (UTF-8 BOM) & JSON playlist/library exporter
 │   ├── playlist_service.py         # Local staging mutations, deduplication, undo/discard
 │   └── sync_service.py             # Pull reconciliation, batched push, server-side sorting
 └── ui/
     ├── design/                     # Material 3 tokens, QSS generator, HiDPI SVG icons
     ├── models/                     # TrackTableModel & TrackFilterProxyModel
     ├── delegates/                  # Quiet-by-default sync status & playlist membership delegates
-    ├── dialogs/                    # Auth, Transfer, NewPlaylist, Duplicates, RU Filter
+    ├── dialogs/                    # Auth, Transfer, NewPlaylist, Duplicates, RU Filter, Search, Artists, Unavailable
     ├── widgets/                    # MainWindow, Sidebar, SyncActivityPanel, YouTubeMusicWebWindow
     └── workers.py                  # Main-thread-safe BackgroundTaskManager for QThreadPool
 ```
