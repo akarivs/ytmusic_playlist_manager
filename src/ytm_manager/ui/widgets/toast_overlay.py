@@ -16,6 +16,7 @@ class ToastOverlay(QFrame):
         self.setObjectName("toastOverlay")
         self._tokens = tokens
         self._persistent = False
+        self._extra_bottom_offset = 0
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(tokens.space_4, tokens.space_2, tokens.space_4, tokens.space_2)
@@ -75,6 +76,14 @@ class ToastOverlay(QFrame):
     def current_text(self) -> str:
         return self._label.text()
 
+    def set_bottom_offset(self, extra_px: int) -> None:
+        """Lift toast above a floating bottom bar (e.g. selection bar) so they never overlap."""
+        new_offset = max(0, int(extra_px))
+        if new_offset != self._extra_bottom_offset:
+            self._extra_bottom_offset = new_offset
+            if self.isVisible():
+                self.reposition()
+
     def reposition(self) -> None:
         parent = self.parentWidget()
         if parent is None:
@@ -85,7 +94,10 @@ class ToastOverlay(QFrame):
         w = min(self.sizeHint().width(), max_w)
         h = self.sizeHint().height()
         x = max(self._tokens.space_4, (parent.width() - w) // 2)
-        y = max(self._tokens.space_4, parent.height() - h - self._tokens.space_5)
+        y = max(
+            self._tokens.space_4,
+            parent.height() - h - self._tokens.space_5 - self._extra_bottom_offset,
+        )
         self.setGeometry(x, y, w, h)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt override)

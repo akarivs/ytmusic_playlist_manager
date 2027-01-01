@@ -51,7 +51,8 @@ QFrame#toolbarStrip {{
 }}
 
 QFrame#selectionBar {{
-    background-color: {c.primary_container};
+    background-color: {c.surface_container_highest};
+    border: 1px solid {c.outline_variant};
     border-radius: {t.radius_lg}px;
 }}
 
@@ -106,9 +107,9 @@ QLabel#captionText {{
 }}
 
 QLabel#selectionLabel {{
-    font-size: {ty.body_large}pt;
+    font-size: {ty.body_medium}pt;
     font-weight: 600;
-    color: {c.on_primary_container};
+    color: {c.on_surface};
 }}
 
 QLabel#demoBannerLabel {{

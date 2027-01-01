@@ -447,3 +447,40 @@ def test_new_dialogs_catalog_stats_import_and_ru_rules_tab(
     ru_dlg._on_remove_allowed_tracks()
     assert ru_dlg._list.count() == 1
     ru_dlg.close()
+
+
+def test_floating_selection_bar_causes_zero_table_shift(
+    qapp: QApplication,
+    repo: PlaylistRepository,
+) -> None:
+    provider = DemoMusicProvider(latency_sec=0.0)
+    SyncService(repo, provider).pull_all()
+    settings = AppSettings(
+        demo_mode=True,
+        theme=ThemeMode.DARK,
+        language=LanguageMode.UK,
+        last_playlist_id="PL_FOCUS_DEEP",
+    )
+    window = MainWindow(settings=settings, repository=repo, provider=provider)
+    window.resize(1440, 880)
+    window.show()
+    qapp.processEvents()
+
+    top_before = window._table.geometry().top()
+    assert not window._selection_bar.isVisible()
+
+    # Selecting a row shows the floating bar WITHOUT shifting the table down
+    window._table.selectRow(0)
+    qapp.processEvents()
+    assert window._selection_bar.isVisible()
+    assert window._table.geometry().top() == top_before
+
+    # When both floating selection bar and toast are visible, toast sits cleanly above bar
+    window._status_bar.showMessage("Test toast", 3000)
+    qapp.processEvents()
+    assert window._status_bar.geometry().bottom() < window._selection_bar.geometry().top()
+
+    window._clear_selection()
+    qapp.processEvents()
+    assert not window._selection_bar.isVisible()
+    window.close()

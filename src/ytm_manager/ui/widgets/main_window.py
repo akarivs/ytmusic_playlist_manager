@@ -7,14 +7,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QItemSelectionModel, QPoint, QSize, Qt, QUrl
-from PySide6.QtGui import QAction, QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtCore import QEvent, QItemSelectionModel, QObject, QPoint, QSize, Qt, QUrl
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QButtonGroup,
     QFileDialog,
     QFrame,
+    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -307,50 +308,6 @@ class MainWindow(QMainWindow):
         self._toolbar_layout.addWidget(self._filter_frame)
         vbox.addWidget(self._toolbar_strip)
 
-        self._selection_bar_wrapper = QWidget()
-        self._selection_wrapper_layout = QVBoxLayout(self._selection_bar_wrapper)
-        self._selection_bar = QFrame()
-        self._selection_bar.setObjectName("selectionBar")
-        self._selection_layout = QHBoxLayout(self._selection_bar)
-
-        self._selection_lbl = ElidedLabel()
-        self._selection_lbl.setObjectName("selectionLabel")
-        self._selection_layout.addWidget(self._selection_lbl, 1)
-
-        self._open_ytm_btn = QPushButton()
-        self._open_ytm_btn.setObjectName("tonalButton")
-        self._open_ytm_btn.clicked.connect(self._on_open_selected_in_browser)
-        self._selection_layout.addWidget(self._open_ytm_btn)
-
-        self._move_btn = QPushButton()
-        self._move_btn.setObjectName("tonalButton")
-        self._move_btn.clicked.connect(lambda: self._on_transfer_selected("move"))
-        self._selection_layout.addWidget(self._move_btn)
-
-        self._copy_btn = QPushButton()
-        self._copy_btn.setObjectName("tonalButton")
-        self._copy_btn.clicked.connect(lambda: self._on_transfer_selected("copy"))
-        self._selection_layout.addWidget(self._copy_btn)
-
-        self._delete_btn = QPushButton()
-        self._delete_btn.setObjectName("dangerTonalButton")
-        self._delete_btn.clicked.connect(self._on_delete_selected)
-        self._selection_layout.addWidget(self._delete_btn)
-
-        self._undo_sel_btn = QPushButton()
-        self._undo_sel_btn.setObjectName("textButton")
-        self._undo_sel_btn.clicked.connect(self._on_discard_selected)
-        self._selection_layout.addWidget(self._undo_sel_btn)
-
-        self._clear_sel_btn = QPushButton()
-        self._clear_sel_btn.setObjectName("iconButton")
-        self._clear_sel_btn.clicked.connect(self._clear_selection)
-        self._selection_layout.addWidget(self._clear_sel_btn)
-
-        self._selection_wrapper_layout.addWidget(self._selection_bar)
-        self._selection_bar_wrapper.setVisible(False)
-        vbox.addWidget(self._selection_bar_wrapper)
-
         self._empty_card = self._build_empty_state()
         vbox.addWidget(self._empty_card)
 
@@ -410,6 +367,54 @@ class MainWindow(QMainWindow):
         self._table.setColumnHidden(TrackTableModel.COL_PLAYLISTS, True)
 
         vbox.addWidget(self._table, 1)
+
+        # Floating bottom selection bar (zero layout shift on click / double-click!)
+        self._selection_bar = QFrame(container)
+        self._selection_bar.setObjectName("selectionBar")
+        shadow = QGraphicsDropShadowEffect(self._selection_bar)
+        shadow.setBlurRadius(24)
+        shadow.setOffset(0, 6)
+        shadow.setColor(QColor(0, 0, 0, 72))
+        self._selection_bar.setGraphicsEffect(shadow)
+
+        self._selection_layout = QHBoxLayout(self._selection_bar)
+
+        self._selection_lbl = QLabel()
+        self._selection_lbl.setObjectName("selectionLabel")
+        self._selection_layout.addWidget(self._selection_lbl)
+
+        self._open_ytm_btn = QPushButton()
+        self._open_ytm_btn.setObjectName("tonalButton")
+        self._open_ytm_btn.clicked.connect(self._on_open_selected_in_browser)
+        self._selection_layout.addWidget(self._open_ytm_btn)
+
+        self._move_btn = QPushButton()
+        self._move_btn.setObjectName("tonalButton")
+        self._move_btn.clicked.connect(lambda: self._on_transfer_selected("move"))
+        self._selection_layout.addWidget(self._move_btn)
+
+        self._copy_btn = QPushButton()
+        self._copy_btn.setObjectName("tonalButton")
+        self._copy_btn.clicked.connect(lambda: self._on_transfer_selected("copy"))
+        self._selection_layout.addWidget(self._copy_btn)
+
+        self._delete_btn = QPushButton()
+        self._delete_btn.setObjectName("dangerTonalButton")
+        self._delete_btn.clicked.connect(self._on_delete_selected)
+        self._selection_layout.addWidget(self._delete_btn)
+
+        self._undo_sel_btn = QPushButton()
+        self._undo_sel_btn.setObjectName("textButton")
+        self._undo_sel_btn.clicked.connect(self._on_discard_selected)
+        self._selection_layout.addWidget(self._undo_sel_btn)
+
+        self._clear_sel_btn = QPushButton()
+        self._clear_sel_btn.setObjectName("iconButton")
+        self._clear_sel_btn.clicked.connect(self._clear_selection)
+        self._selection_layout.addWidget(self._clear_sel_btn)
+
+        self._selection_bar.hide()
+        container.installEventFilter(self)
         return container
 
     def _build_empty_state(self) -> QWidget:
@@ -504,6 +509,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+K"), self, self._on_open_catalog_search)
         QShortcut(QKeySequence("Ctrl+S"), self, self._on_push_pending)
         QShortcut(QKeySequence("Ctrl+R"), self, self._on_refresh_current_playlist)
+        QShortcut(QKeySequence("Escape"), self, self._clear_selection)
         QShortcut(QKeySequence("Delete"), self._table, self._on_delete_selected)
         QShortcut(QKeySequence("Return"), self._table, self._on_open_selected_in_browser)
         QShortcut(QKeySequence("Ctrl+Z"), self, self._on_discard_selected)
@@ -617,9 +623,6 @@ class MainWindow(QMainWindow):
         )
         self._toolbar_layout.setSpacing(tokens.space_2)
 
-        self._selection_wrapper_layout.setContentsMargins(
-            tokens.space_6, 0, tokens.space_6, tokens.space_3
-        )
         self._selection_layout.setContentsMargins(
             tokens.space_4, tokens.space_2, tokens.space_3, tokens.space_2
         )
@@ -648,7 +651,7 @@ class MainWindow(QMainWindow):
         self._delete_btn.setIconSize(QSize(ic_sm, ic_sm))
         self._undo_sel_btn.setIcon(icon("undo", c.primary, ic_sm))
         self._undo_sel_btn.setIconSize(QSize(ic_sm, ic_sm))
-        self._clear_sel_btn.setIcon(icon("close", c.on_primary_container, ic_sm))
+        self._clear_sel_btn.setIcon(icon("close", c.on_surface_variant, ic_sm))
         self._clear_sel_btn.setIconSize(QSize(ic_sm, ic_sm))
 
         self._table.verticalHeader().setDefaultSectionSize(tokens.row_height)
@@ -670,6 +673,8 @@ class MainWindow(QMainWindow):
         self._playlist_meta_lbl.setMinimumWidth(tokens.px(96))
         self._sidebar.apply_tokens(tokens)
         self._sync_panel.apply_tokens(tokens)
+        if self._selection_bar.isVisible():
+            self._position_selection_bar()
         if self._web_player is not None:
             self._web_player.apply_tokens(tokens)
 
@@ -945,8 +950,9 @@ class MainWindow(QMainWindow):
     def _update_selection_bar(self) -> None:
         row_ids = self._selected_row_ids()
         count = len(row_ids)
-        self._selection_bar_wrapper.setVisible(count > 0)
         if count == 0:
+            self._selection_bar.hide()
+            self._status_bar.set_bottom_offset(0)
             return
 
         playlist = (
@@ -974,11 +980,39 @@ class MainWindow(QMainWindow):
                 has_local = True
                 break
         self._undo_sel_btn.setVisible(has_local)
+        self._selection_bar.show()
+        self._position_selection_bar()
+
+    def _position_selection_bar(self) -> None:
+        parent = self._center_workspace
+        if parent is None or not self._selection_bar.isVisible():
+            self._status_bar.set_bottom_offset(0)
+            return
+        max_w = max(240, parent.width() - self._tokens.space_6 * 2)
+        self._selection_bar.setMaximumWidth(max_w)
+        self._selection_bar.adjustSize()
+        w = min(self._selection_bar.sizeHint().width(), max_w)
+        h = self._selection_bar.sizeHint().height()
+        x = max(self._tokens.space_4, (parent.width() - w) // 2)
+        y = max(self._tokens.space_4, parent.height() - h - self._tokens.space_5)
+        self._selection_bar.setGeometry(x, y, w, h)
+        self._selection_bar.raise_()
+        self._status_bar.set_bottom_offset(h + self._tokens.space_3)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt override)
+        if (
+            watched is getattr(self, "_center_workspace", None)
+            and event.type() == QEvent.Type.Resize
+            and self._selection_bar.isVisible()
+        ):
+            self._position_selection_bar()
+        return super().eventFilter(watched, event)
 
     def _clear_selection(self) -> None:
         if self._table.selectionModel():
             self._table.selectionModel().clearSelection()
-        self._selection_bar_wrapper.setVisible(False)
+        self._selection_bar.hide()
+        self._status_bar.set_bottom_offset(0)
 
     def _on_table_context_menu(self, pos: QPoint) -> None:
         idx = self._table.indexAt(pos)
