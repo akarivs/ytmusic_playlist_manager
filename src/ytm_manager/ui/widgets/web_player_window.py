@@ -231,7 +231,7 @@ class EmbeddedYouTubeMusicPlayer(QFrame):
 
     def open_track(
         self,
-        track_or_url: PlaylistTrack | str,
+        track_or_url: PlaylistTrack | str | None = None,
         url: str = "",
         *,
         title: str = "",
@@ -243,10 +243,12 @@ class EmbeddedYouTubeMusicPlayer(QFrame):
             display_title = track_or_url.title
             display_artists = track_or_url.artists
         else:
-            target_url = url or track_or_url
+            target_url = url or (track_or_url or "")
             display_title = title or tr("player.default_label")
             display_artists = artists
 
+        if not target_url:
+            return
         self._ensure_engine()
         self._current_url = target_url
         label = f"{display_title} — {display_artists}" if display_artists else display_title

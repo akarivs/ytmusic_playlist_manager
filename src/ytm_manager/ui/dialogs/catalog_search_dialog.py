@@ -41,12 +41,14 @@ class CatalogSearchDialog(QDialog):
         playlists: list[Playlist],
         active_playlist_id: str | None = None,
         on_play_track: Callable[[CatalogTrack], None] | None = None,
+        on_stop_track: Callable[[], None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._tokens = tokens
         self._provider = provider
         self._on_play_track = on_play_track
+        self._on_stop_track = on_stop_track
         self._tasks = BackgroundTaskManager(self)
         self._results: list[CatalogTrack] = []
         self._editable_playlists = [pl for pl in playlists if pl.is_editable]
@@ -168,6 +170,12 @@ class CatalogSearchDialog(QDialog):
         self._preview_btn.clicked.connect(self._on_double_click)
         footer.addWidget(self._preview_btn)
 
+        self._stop_btn = QPushButton(tr("player.stop"))
+        self._stop_btn.setObjectName("smallActionButton")
+        self._stop_btn.setVisible(False)
+        self._stop_btn.clicked.connect(self._on_stop_preview)
+        footer.addWidget(self._stop_btn)
+
         footer.addStretch(1)
 
         close_btn = QPushButton(tr("common.close"))
@@ -248,6 +256,13 @@ class CatalogSearchDialog(QDialog):
         selected = self._selected_catalog_tracks()
         if selected:
             self._on_play_track(selected[0])
+            if self._on_stop_track is not None:
+                self._stop_btn.setVisible(True)
+
+    def _on_stop_preview(self) -> None:
+        if self._on_stop_track is not None:
+            self._on_stop_track()
+        self._stop_btn.setVisible(False)
 
     def _on_confirm_add(self) -> None:
         tracks = self._selected_catalog_tracks()

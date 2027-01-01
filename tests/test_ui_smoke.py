@@ -494,4 +494,22 @@ def test_floating_selection_bar_causes_zero_table_shift(
     window._web_player.stop_and_hide()
     qapp.processEvents()
     assert not window._web_player.isVisible()
+
+    # Verify open_track accepts both positional and keyword url forms (used by search dialogs)
+    loaded_urls: list[str] = []
+
+    class _FakeView:
+        def setUrl(self, qurl) -> None:  # noqa: N802
+            loaded_urls.append(qurl.toString())
+
+    window._web_player._view = _FakeView()
+    window._web_player._ensure_engine = lambda: None
+    window._web_player.open_track(
+        url="https://music.youtube.com/watch?v=abc12345678",
+        title="Starlight",
+        artists="Muse",
+    )
+    assert loaded_urls[-1] == "https://music.youtube.com/watch?v=abc12345678"
+    assert window._web_player.isVisible()
+    window._web_player._view = None
     window.close()

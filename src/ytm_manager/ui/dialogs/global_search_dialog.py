@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -32,11 +34,15 @@ class GlobalSearchDialog(QDialog):
         self,
         tokens: DesignTokens,
         playlist_service: PlaylistService,
+        on_play_hit: Callable[[GlobalSearchHit], None] | None = None,
+        on_stop_track: Callable[[], None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._tokens = tokens
         self._service = playlist_service
+        self._on_play_hit = on_play_hit
+        self._on_stop_track = on_stop_track
         self._hits: list[GlobalSearchHit] = []
 
         self.jump_target: tuple[str, str] | None = None  # (playlist_id, row_id)
@@ -102,6 +108,18 @@ class GlobalSearchDialog(QDialog):
         self._remove_btn.clicked.connect(self._on_stage_remove)
         footer.addWidget(self._remove_btn)
 
+        self._play_btn = QPushButton(tr("dialog.catalog.preview_btn"))
+        self._play_btn.setObjectName("tonalButton")
+        self._play_btn.setEnabled(False)
+        self._play_btn.clicked.connect(self._on_play_selected)
+        footer.addWidget(self._play_btn)
+
+        self._stop_btn = QPushButton(tr("player.stop"))
+        self._stop_btn.setObjectName("smallActionButton")
+        self._stop_btn.setVisible(False)
+        self._stop_btn.clicked.connect(self._on_stop_preview)
+        footer.addWidget(self._stop_btn)
+
         footer.addStretch(1)
 
         close_btn = QPushButton(tr("common.close"))
@@ -161,8 +179,23 @@ class GlobalSearchDialog(QDialog):
             h for h in selected if h.playlist_editable or h.track.playlist_id == "LM"
         ]
         self._jump_btn.setEnabled(len(selected) >= 1)
+        self._play_btn.setEnabled(len(selected) >= 1 and self._on_play_hit is not None)
         self._remove_btn.setEnabled(len(removable) >= 1)
         self._remove_btn.setText(tr("dialog.global_search.stage_remove", count=len(removable)))
+
+    def _on_play_selected(self) -> None:
+        if self._on_play_hit is None:
+            return
+        selected = self._selected_hits()
+        if selected:
+            self._on_play_hit(selected[0])
+            if self._on_stop_track is not None:
+                self._stop_btn.setVisible(True)
+
+    def _on_stop_preview(self) -> None:
+        if self._on_stop_track is not None:
+            self._on_stop_track()
+        self._stop_btn.setVisible(False)
 
     def _on_jump(self) -> None:
         selected = self._selected_hits()

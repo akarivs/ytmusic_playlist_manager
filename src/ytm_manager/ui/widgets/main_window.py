@@ -1191,7 +1191,13 @@ class MainWindow(QMainWindow):
         menu.exec(pos)
 
     def _on_open_global_search(self) -> None:
-        dlg = GlobalSearchDialog(self._tokens, self._playlist_service, parent=self)
+        dlg = GlobalSearchDialog(
+            self._tokens,
+            self._playlist_service,
+            on_play_hit=lambda hit: self._open_track_in_player(hit.track),
+            on_stop_track=self._web_player.stop_and_hide,
+            parent=self,
+        )
         if dlg.exec() != GlobalSearchDialog.DialogCode.Accepted:
             return
 
@@ -1229,6 +1235,7 @@ class MainWindow(QMainWindow):
             playlists=playlists,
             active_playlist_id=self._active_playlist_id,
             on_play_track=self._on_play_catalog_track,
+            on_stop_track=self._web_player.stop_and_hide,
             parent=self,
         )
         if dlg.exec() != CatalogSearchDialog.DialogCode.Accepted:
@@ -1251,8 +1258,7 @@ class MainWindow(QMainWindow):
             self._status_bar.showMessage(tr("demo.no_links"), 4000)
             return
         url = build_youtube_music_url(track.video_id)
-        player = self._ensure_web_player()
-        player.open_track(url=url, title=track.title, artists=track.artists)
+        self._web_player.open_track(url, title=track.title, artists=track.artists)
 
     def _on_open_statistics(self) -> None:
         playlist_stats = (

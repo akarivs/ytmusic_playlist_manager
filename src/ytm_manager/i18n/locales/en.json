@@ -205,6 +205,7 @@
   "player.default_label": "Official YouTube Music Player",
   "player.open_external": "Open in browser",
   "player.play_pause": "Play / Pause",
+  "player.stop": "Stop",
   "player.expand": "Expand",
   "player.compact": "Compact",
   "player.stop_close_tip": "Stop playback and hide player",

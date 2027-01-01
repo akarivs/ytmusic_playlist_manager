@@ -205,6 +205,7 @@
   "player.default_label": "Офіційний плеєр YouTube Music",
   "player.open_external": "У зовнішній браузер",
   "player.play_pause": "Пауза / Грати",
+  "player.stop": "Стоп",
   "player.expand": "Розгорнути",
   "player.compact": "Компактно",
   "player.stop_close_tip": "Зупинити відтворення та сховати плеєр",
