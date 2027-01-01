@@ -1017,8 +1017,9 @@ class MainWindow(QMainWindow):
 
             primary_artist = first_track.artists.split(",")[0].strip()
             if primary_artist:
+                safe_artist = primary_artist.replace("&", "&&")
                 act_sel_artist = QAction(
-                    tr("table.ctx.select_artist", artist=primary_artist),
+                    tr("table.ctx.select_artist", artist=safe_artist),
                     self,
                 )
                 act_sel_artist.triggered.connect(

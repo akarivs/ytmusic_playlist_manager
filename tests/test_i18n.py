@@ -60,6 +60,11 @@ def test_locale_catalogs_have_identical_keys_and_placeholders() -> None:
             f"Placeholder mismatch for key '{key}': "
             f"en={_extract_placeholders(en_val)} vs uk={_extract_placeholders(uk_val)}"
         )
+        # Qt QAction interprets single '&' as a keyboard mnemonic (rendering '& ' as '_')
+        if key.startswith(("menu.", "table.ctx.")) or ".ctx_" in key:
+            assert "& " not in en_val and "& " not in uk_val, (
+                f"Unescaped Qt mnemonic '& ' in menu/action key '{key}'"
+            )
 
 
 def test_all_static_tr_calls_exist_with_matching_kwargs() -> None:
