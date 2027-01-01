@@ -169,7 +169,7 @@ class SyncActivityPanel(QFrame):
         self._root.setContentsMargins(m, m, m, m)
         self._root.setSpacing(tokens.space_3)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
-        self.setMinimumWidth(tokens.px(300))
+        self.setMinimumWidth(tokens.px(316))
         self.setMaximumWidth(tokens.px(520))
 
         self._refresh_buttons()

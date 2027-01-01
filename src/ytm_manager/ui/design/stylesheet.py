@@ -121,7 +121,7 @@ QLabel#pillSynced {{
     background-color: {c.synced_bg};
     color: {c.synced_fg};
     border-radius: {t.radius_sm}px;
-    padding: {t.px(3)}px {t.px(7)}px;
+    padding: {t.px(2)}px {t.px(6)}px;
     font-size: {ty.label_small}pt;
     font-weight: 600;
 }}
@@ -130,7 +130,7 @@ QLabel#pillPending {{
     background-color: {c.pending_bg};
     color: {c.pending_fg};
     border-radius: {t.radius_sm}px;
-    padding: {t.px(3)}px {t.px(7)}px;
+    padding: {t.px(2)}px {t.px(6)}px;
     font-size: {ty.label_small}pt;
     font-weight: 600;
 }}
@@ -139,7 +139,7 @@ QLabel#pillSyncing {{
     background-color: {c.syncing_bg};
     color: {c.syncing_fg};
     border-radius: {t.radius_sm}px;
-    padding: {t.px(3)}px {t.px(7)}px;
+    padding: {t.px(2)}px {t.px(6)}px;
     font-size: {ty.label_small}pt;
     font-weight: 600;
 }}
@@ -148,7 +148,7 @@ QLabel#pillFailed {{
     background-color: {c.failed_bg};
     color: {c.failed_fg};
     border-radius: {t.radius_sm}px;
-    padding: {t.px(3)}px {t.px(7)}px;
+    padding: {t.px(2)}px {t.px(6)}px;
     font-size: {ty.label_small}pt;
     font-weight: 600;
 }}

@@ -476,12 +476,16 @@ class YTMusicProvider:
 
             svid_map: dict[str, str] = {}
             for entry in response.get("playlistEditResults") or []:
+                if not isinstance(entry, dict):
+                    continue
+                # ytmusicapi.add_playlist_items unwraps playlistEditVideoAddedResultData into
+                # flat {"videoId": ..., "setVideoId": ...} dicts, while raw responses nest it.
                 added = entry.get("playlistEditVideoAddedResultData")
-                if isinstance(added, dict):
-                    vid = added.get("videoId")
-                    svid = added.get("setVideoId")
-                    if vid and svid:
-                        svid_map[str(vid)] = str(svid)
+                data = added if isinstance(added, dict) else entry
+                vid = data.get("videoId")
+                svid = data.get("setVideoId")
+                if vid and svid:
+                    svid_map[str(vid)] = str(svid)
             return svid_map
 
         raise ProviderError(f"Невідома відповідь сервера для {action}: {response!r}")

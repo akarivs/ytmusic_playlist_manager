@@ -420,3 +420,58 @@ def test_ytmusic_provider_unlike_uses_remapped_like_target_from_vllm() -> None:
     # Even before calling get_playlist_tracks('LM'), unlike_tracks lazily resolves the remap!
     provider.unlike_tracks(["HDWzlbFJHbs"])
     assert provider._client.rated == [("q07dm6lPs2k", "INDIFFERENT")]
+
+
+def test_validate_edit_response_parses_unwrapped_and_wrapped_results() -> None:
+    """_validate_edit_response must extract setVideoId from ytmusicapi's unwrapped dicts."""
+    from ytm_manager.infrastructure.youtube.client import YTMusicProvider
+
+    unwrapped = {
+        "status": "STATUS_SUCCEEDED",
+        "playlistEditResults": [
+            {"videoId": "vid1", "setVideoId": "svid1"},
+            None,
+        ],
+    }
+    assert YTMusicProvider._validate_edit_response(unwrapped, "add") == {"vid1": "svid1"}
+
+    wrapped = {
+        "status": "STATUS_SUCCEEDED",
+        "playlistEditResults": [
+            {"playlistEditVideoAddedResultData": {"videoId": "vid2", "setVideoId": "svid2"}},
+        ],
+    }
+    assert YTMusicProvider._validate_edit_response(wrapped, "add") == {"vid2": "svid2"}
+
+
+def test_remove_auto_resolves_missing_set_video_id_from_server(repo: PlaylistRepository) -> None:
+    """If a REMOVE op lacks setVideoId (e.g. legacy local add), SyncService resolves it."""
+
+    class NoSvidAddProvider(DemoMusicProvider):
+        def add_tracks(self, playlist_id: str, video_ids: list[str]) -> dict[str, str]:
+            super().add_tracks(playlist_id, video_ids)
+            return {}  # Simulate server/cache omitting setVideoId on add
+
+    prov = NoSvidAddProvider(latency_sec=0.0)
+    pl_svc = PlaylistService(repo)
+    sync_svc = SyncService(repo, prov)
+    sync_svc.pull_all()
+
+    # Copy a track from LM -> PL_DRIVE_NIGHT (added without returning setVideoId)
+    lm_track = pl_svc.list_tracks("LM")[0]
+    pl_svc.stage_copy_tracks("LM", "PL_DRIVE_NIGHT", [lm_track.row_id], skip_duplicates=False)
+    add_report = sync_svc.push_pending()
+    assert add_report.accepted == 1
+
+    # Stage removal of that newly copied track (its local row still has set_video_id=None)
+    drive_tracks = pl_svc.list_tracks("PL_DRIVE_NIGHT")
+    copied_row = next(t for t in drive_tracks if t.video_id == lm_track.video_id)
+    assert copied_row.set_video_id is None
+    pl_svc.stage_remove_tracks("PL_DRIVE_NIGHT", [copied_row.row_id])
+
+    # Push MUST automatically pull setVideoId from server and remove the track cleanly
+    rem_report = sync_svc.push_pending()
+    assert rem_report.accepted == 1
+    assert rem_report.failed == 0
+    _, server_tracks = prov.get_playlist_tracks("PL_DRIVE_NIGHT")
+    assert all(t.video_id != lm_track.video_id for t in server_tracks)

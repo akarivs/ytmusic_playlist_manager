@@ -422,6 +422,7 @@ class SyncService:
         affected_playlists.add(source_pid)
 
         valid_ops: list[SyncOperation] = []
+        already_absent_count = 0
         failed_count = 0
 
         for op in ops:
@@ -432,7 +433,58 @@ class SyncService:
             if op.source_row_id:
                 self._repo.update_track_state(op.source_row_id, TrackSyncState.SYNCING, None)
 
-            if not op.set_video_id:
+        # Resolve any missing setVideoId (e.g. recently copied tracks) before failing
+        missing_ops = [op for op in ops if not op.set_video_id]
+        server_verified_absence = False
+        if missing_ops:
+            claimed_svids = {op.set_video_id for op in ops if op.set_video_id}
+            self._resolve_missing_set_video_ids(
+                source_pid,
+                missing_ops,
+                claimed_svids=claimed_svids,
+                from_server=False,
+            )
+            still_missing = [op for op in missing_ops if not op.set_video_id]
+            if still_missing:
+                try:
+                    self._resolve_missing_set_video_ids(
+                        source_pid,
+                        still_missing,
+                        claimed_svids=claimed_svids,
+                        from_server=True,
+                    )
+                    server_verified_absence = True
+                except SessionExpiredError:
+                    for op in ops:
+                        op.status = OperationStatus.FAILED
+                        op.error_message = "Сесія YouTube Music застаріла під час оновлення."
+                        self._repo.update_operation(op)
+                        if op.source_row_id:
+                            self._repo.update_track_state(
+                                op.source_row_id, TrackSyncState.FAILED, op.error_message
+                            )
+                    raise
+                except Exception as exc:
+                    logger.warning(
+                        "Could not refresh %s to resolve missing setVideoId: %s",
+                        source_pid,
+                        exc,
+                    )
+
+        now = utc_now()
+        for op in ops:
+            if op.set_video_id:
+                valid_ops.append(op)
+            elif server_verified_absence:
+                # Server pull confirmed this videoId is no longer in the playlist at all
+                if op.source_row_id:
+                    self._repo.delete_track(op.source_row_id)
+                op.status = OperationStatus.ACCEPTED
+                op.accepted_at = now
+                op.server_message = f"Вже відсутній у «{op.source_playlist_title}» на сервері"
+                self._repo.update_operation(op)
+                already_absent_count += 1
+            else:
                 err = "Відсутній серверний ідентифікатор setVideoId — оновіть плейлист із сервера."
                 op.status = OperationStatus.FAILED
                 op.error_message = err
@@ -440,11 +492,9 @@ class SyncService:
                 if op.source_row_id:
                     self._repo.update_track_state(op.source_row_id, TrackSyncState.FAILED, err)
                 failed_count += 1
-            else:
-                valid_ops.append(op)
 
         if not valid_ops:
-            return 0, failed_count
+            return already_absent_count, failed_count
 
         try:
             items = [(op.video_id, op.set_video_id or "") for op in valid_ops]
@@ -457,7 +507,7 @@ class SyncService:
                 op.accepted_at = now
                 op.server_message = f"Видалено з «{op.source_playlist_title}»"
                 self._repo.update_operation(op)
-            return len(valid_ops), failed_count
+            return already_absent_count + len(valid_ops), failed_count
         except Exception as exc:
             err = str(exc)
             logger.error("Failed REMOVE batch for playlist %s: %s", source_pid, err)
@@ -469,7 +519,48 @@ class SyncService:
                     self._repo.update_track_state(op.source_row_id, TrackSyncState.FAILED, err)
             if isinstance(exc, SessionExpiredError):
                 raise
-            return 0, failed_count + len(valid_ops)
+            return already_absent_count, failed_count + len(valid_ops)
+
+    def _resolve_missing_set_video_ids(
+        self,
+        playlist_id: str,
+        ops: list[SyncOperation],
+        *,
+        claimed_svids: set[str],
+        from_server: bool,
+    ) -> None:
+        """Backfill missing set_video_id on REMOVE/MOVE ops from cache or a fresh server pull."""
+        if from_server:
+            playlist, server_tracks = self._provider.get_playlist_tracks(playlist_id)
+            now = utc_now()
+            playlist.last_synced_at = now
+            self._repo.upsert_playlists([playlist], prune_missing=False)
+            self._repo.reconcile_server_tracks(playlist_id, server_tracks, synced_at=now)
+            candidates = self._repo.list_tracks(playlist_id)
+        else:
+            candidates = self._repo.list_tracks(playlist_id)
+
+        by_vid: dict[str, list[PlaylistTrack]] = {}
+        for track in candidates:
+            if track.set_video_id and track.set_video_id not in claimed_svids:
+                by_vid.setdefault(track.video_id, []).append(track)
+
+        for op in ops:
+            if op.set_video_id:
+                continue
+            matches = by_vid.get(op.video_id)
+            if not matches:
+                continue
+            chosen = matches.pop(0)
+            if not chosen.set_video_id:
+                continue
+            claimed_svids.add(chosen.set_video_id)
+            old_row_id = op.source_row_id
+            op.set_video_id = chosen.set_video_id
+            op.source_row_id = chosen.row_id
+            self._repo.update_operation(op)
+            if old_row_id and old_row_id != chosen.row_id and "::local::" in old_row_id:
+                self._repo.delete_track(old_row_id)
 
     def _execute_unlike_op(
         self,
@@ -670,14 +761,18 @@ class SyncService:
                         set_video_id=svid,
                     )
 
-            # Phase 2: Remove from source playlist
+            # Phase 2: Remove from source playlist (auto-resolve missing setVideoId if needed)
             if not op.set_video_id:
-                raise ProviderError(
-                    "Трек додано в цільовий плейлист, але не вдалось видалити з вихідного: "
-                    "відсутній setVideoId."
+                claimed: set[str] = set()
+                self._resolve_missing_set_video_ids(
+                    source_pid, [op], claimed_svids=claimed, from_server=False
                 )
-
-            self._provider.remove_tracks(source_pid, [(op.video_id, op.set_video_id)])
+                if not op.set_video_id:
+                    self._resolve_missing_set_video_ids(
+                        source_pid, [op], claimed_svids=claimed, from_server=True
+                    )
+            if op.set_video_id:
+                self._provider.remove_tracks(source_pid, [(op.video_id, op.set_video_id)])
             if op.source_row_id:
                 self._repo.delete_track(op.source_row_id)
 
