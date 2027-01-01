@@ -1,0 +1,177 @@
+"""Integration tests for SyncService pull reconciliation, batch push, and idempotent retry."""
+
+from __future__ import annotations
+
+from ytm_manager.domain.exceptions import ProviderError
+from ytm_manager.domain.models import (
+    OperationStatus,
+    OperationType,
+    Playlist,
+    PlaylistSortMode,
+    PlaylistTrack,
+    TrackSyncState,
+)
+from ytm_manager.infrastructure.storage.repository import PlaylistRepository
+from ytm_manager.infrastructure.youtube.demo_provider import DemoMusicProvider
+from ytm_manager.services.playlist_service import PlaylistService
+from ytm_manager.services.sync_service import SyncService
+
+
+class FlakyRemoveProvider:
+    """Wraps DemoMusicProvider and fails remove_tracks once to test idempotent move retry."""
+
+    def __init__(self, inner: DemoMusicProvider) -> None:
+        self._inner = inner
+        self.fail_next_remove = True
+        self.add_calls = 0
+        self.remove_calls = 0
+
+    @property
+    def provider_name(self) -> str:
+        return "FlakyTestProvider"
+
+    def get_library_playlists(self) -> list[Playlist]:
+        return self._inner.get_library_playlists()
+
+    def get_playlist_tracks(self, playlist_id: str) -> tuple[Playlist, list[PlaylistTrack]]:
+        return self._inner.get_playlist_tracks(playlist_id)
+
+    def add_tracks(self, playlist_id: str, video_ids: list[str]) -> dict[str, str]:
+        self.add_calls += 1
+        return self._inner.add_tracks(playlist_id, video_ids)
+
+    def remove_tracks(self, playlist_id: str, items: list[tuple[str, str]]) -> str:
+        self.remove_calls += 1
+        if self.fail_next_remove:
+            self.fail_next_remove = False
+            raise ProviderError("Simulated transient 503 during remove")
+        return self._inner.remove_tracks(playlist_id, items)
+
+    def create_playlist(
+        self,
+        title: str,
+        description: str = "",
+        privacy: str = "PRIVATE",
+    ) -> Playlist:
+        return self._inner.create_playlist(title, description, privacy)
+
+    def set_playlist_sort_order(
+        self,
+        playlist_id: str,
+        sort_mode: PlaylistSortMode,
+    ) -> str:
+        return self._inner.set_playlist_sort_order(playlist_id, sort_mode)
+
+
+def test_push_remove_and_move_marks_server_accepted(
+    playlist_service: PlaylistService,
+    sync_service: SyncService,
+) -> None:
+    sync_service.pull_all()
+    focus_before = playlist_service.list_tracks("PL_FOCUS_DEEP")
+    drive_before = playlist_service.list_tracks("PL_DRIVE_NIGHT")
+
+    # Stage 2 removals and 1 move
+    playlist_service.stage_remove_tracks(
+        "PL_FOCUS_DEEP", [focus_before[0].row_id, focus_before[1].row_id]
+    )
+    playlist_service.stage_move_tracks("PL_FOCUS_DEEP", "PL_DRIVE_NIGHT", [focus_before[2].row_id])
+
+    report = sync_service.push_pending()
+    assert report.total == 3
+    assert report.accepted == 3
+    assert report.failed == 0
+
+    summary = playlist_service.get_sync_summary()
+    assert summary.pending == 0
+    assert summary.failed == 0
+    assert summary.accepted == 3
+
+    focus_after = playlist_service.list_tracks("PL_FOCUS_DEEP")
+    drive_after = playlist_service.list_tracks("PL_DRIVE_NIGHT")
+    assert len(focus_after) == len(focus_before) - 3
+    assert len(drive_after) == len(drive_before) + 1
+    assert all(t.sync_state == TrackSyncState.SYNCED for t in drive_after)
+
+    ops = playlist_service.list_operations(statuses=[OperationStatus.ACCEPTED])
+    assert len(ops) == 3
+    assert all(op.accepted_at is not None and op.server_message for op in ops)
+
+
+def test_pull_reconcile_preserves_unpushed_local_changes(
+    playlist_service: PlaylistService,
+    sync_service: SyncService,
+) -> None:
+    sync_service.pull_all()
+    tracks = playlist_service.list_tracks("PL_FOCUS_DEEP")
+    removed_row = tracks[0].row_id
+
+    playlist_service.stage_remove_tracks("PL_FOCUS_DEEP", [removed_row])
+    playlist_service.stage_copy_tracks("PL_DRIVE_NIGHT", "PL_FOCUS_DEEP", [
+        playlist_service.list_tracks("PL_DRIVE_NIGHT")[0].row_id
+    ])
+
+    # Refresh from server BEFORE pushing
+    reconciled = playlist_service.list_tracks("PL_FOCUS_DEEP")
+    sync_service.pull_playlist("PL_FOCUS_DEEP")
+    after_pull = playlist_service.list_tracks("PL_FOCUS_DEEP")
+
+    assert len(after_pull) == len(reconciled)
+    by_id = {t.row_id: t for t in after_pull}
+    assert by_id[removed_row].sync_state == TrackSyncState.PENDING_REMOVE
+    assert sum(1 for t in after_pull if t.sync_state == TrackSyncState.PENDING_ADD) == 1
+
+
+def test_idempotent_move_retry_does_not_duplicate_target_track(repo: PlaylistRepository) -> None:
+    base = DemoMusicProvider(latency_sec=0.0)
+    flaky = FlakyRemoveProvider(base)
+    pl_svc = PlaylistService(repo)
+    sync_svc = SyncService(repo, flaky)
+
+    sync_svc.pull_all()
+    src = pl_svc.list_tracks("PL_FOCUS_DEEP")
+    dst_initial = len(pl_svc.list_tracks("PL_DRIVE_NIGHT"))
+
+    pl_svc.stage_move_tracks("PL_FOCUS_DEEP", "PL_DRIVE_NIGHT", [src[0].row_id])
+
+    # First push: add succeeds, remove fails -> operation marked FAILED with add_completed=True
+    report1 = sync_svc.push_pending()
+    assert report1.failed == 1
+    assert flaky.add_calls == 1
+    assert flaky.remove_calls == 1
+
+    failed_ops = pl_svc.list_operations(statuses=[OperationStatus.FAILED])
+    assert len(failed_ops) == 1
+    assert failed_ops[0].add_completed is True
+
+    # Retry failed op: add must NOT be called again, only remove!
+    requeued = pl_svc.retry_failed_operations()
+    assert requeued == 1
+    report2 = sync_svc.push_pending()
+    assert report2.accepted == 1
+    assert report2.failed == 0
+    assert flaky.add_calls == 1  # Still 1 -> no duplicate added!
+    assert flaky.remove_calls == 2
+
+    # Confirm server has exact expected counts
+    _, server_dst = base.get_playlist_tracks("PL_DRIVE_NIGHT")
+    assert len(server_dst) == dst_initial + 1
+
+
+def test_sort_playlist_on_server_reorders_and_logs_acceptance(
+    playlist_service: PlaylistService,
+    sync_service: SyncService,
+) -> None:
+    sync_service.pull_all()
+    before = [t.video_id for t in playlist_service.list_tracks("PL_DRIVE_NIGHT")]
+
+    sorted_tracks = sync_service.sort_playlist_on_server(
+        "PL_DRIVE_NIGHT",
+        PlaylistSortMode.NEWEST_FIRST,
+    )
+    after = [t.video_id for t in sorted_tracks]
+    assert after == list(reversed(before))
+    assert [t.position for t in sorted_tracks] == list(range(len(sorted_tracks)))
+
+    accepted = playlist_service.list_operations(statuses=[OperationStatus.ACCEPTED])
+    assert any(op.op_type == OperationType.SORT_PLAYLIST for op in accepted)

@@ -1,0 +1,177 @@
+"""Headless Qt smoke tests for design tokens, models, and MainWindow."""
+
+from __future__ import annotations
+
+import os
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from ytm_manager.config.settings import AppSettings, ThemeMode
+from ytm_manager.domain.models import TrackSyncState
+from ytm_manager.infrastructure.storage.repository import PlaylistRepository
+from ytm_manager.infrastructure.youtube.demo_provider import DemoMusicProvider
+from ytm_manager.services.playlist_service import PlaylistService
+from ytm_manager.services.sync_service import SyncService
+from ytm_manager.ui.design.stylesheet import build_stylesheet
+from ytm_manager.ui.design.tokens import get_tokens
+from ytm_manager.ui.models.track_model import TrackFilterProxyModel, TrackTableModel
+from ytm_manager.ui.widgets.main_window import MainWindow, build_youtube_music_url
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+
+@pytest.fixture(scope="module")
+def qapp() -> QApplication:
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+    assert isinstance(app, QApplication)
+    return app
+
+
+def test_design_tokens_scaling_and_stylesheet() -> None:
+    light_1x = get_tokens(ThemeMode.LIGHT, 1.0)
+    dark_15x = get_tokens(ThemeMode.DARK, 1.5)
+
+    assert dark_15x.row_height > light_1x.row_height
+    assert dark_15x.typography.body_large > light_1x.typography.body_large
+    assert light_1x.colors.surface != dark_15x.colors.surface
+
+    qss_light = build_stylesheet(light_1x)
+    qss_dark = build_stylesheet(dark_15x)
+    assert "#1A73E8" in qss_light
+    assert "#8AB4F8" in qss_dark
+
+
+def test_track_model_and_filter_proxy(qapp: QApplication) -> None:
+    repo = PlaylistRepository(":memory:")
+    provider = DemoMusicProvider(latency_sec=0.0)
+    sync_svc = SyncService(repo, provider)
+    pl_svc = PlaylistService(repo)
+    sync_svc.pull_all()
+
+    tracks = pl_svc.list_tracks("PL_FOCUS_DEEP")
+    pl_svc.stage_remove_tracks("PL_FOCUS_DEEP", [tracks[0].row_id])
+
+    tokens = get_tokens(ThemeMode.LIGHT, 1.0)
+    model = TrackTableModel(tokens)
+    model.set_tracks(pl_svc.list_tracks("PL_FOCUS_DEEP"))
+
+    proxy = TrackFilterProxyModel()
+    proxy.setSourceModel(model)
+
+    assert proxy.rowCount() == len(tracks)
+
+    proxy.set_state_filter("pending")
+    assert proxy.rowCount() == 1
+
+    proxy.set_state_filter("all")
+    proxy.set_search_query("Tycho")
+    assert proxy.rowCount() == 3  # A Walk (x2) + Awake
+    repo.close()
+
+
+def test_main_window_initializes_and_switches_theme_and_scale(
+    qapp: QApplication,
+    tmp_path,
+) -> None:
+    repo = PlaylistRepository(tmp_path / "ui_test.db")
+    provider = DemoMusicProvider(latency_sec=0.0)
+    SyncService(repo, provider).pull_all()
+
+    settings = AppSettings(theme=ThemeMode.LIGHT, ui_scale=1.0, demo_mode=True)
+    window = MainWindow(settings=settings, repository=repo, provider=provider)
+    window.show()
+    qapp.processEvents()
+
+    assert window._track_model.rowCount() > 0
+
+    # Switch theme and HiDPI scale dynamically
+    window._apply_design_tokens(get_tokens(ThemeMode.DARK, 1.25))
+    qapp.processEvents()
+    assert window._tokens.theme == ThemeMode.DARK
+    assert window._tokens.scale == 1.25
+    assert window._table.verticalHeader().defaultSectionSize() == window._tokens.row_height
+
+    # Verify a track can be staged and reflects in sync panel
+    first_track = window._track_model.track_at(0)
+    assert first_track is not None
+    assert first_track.sync_state == TrackSyncState.SYNCED
+    window.close()
+
+
+def test_loading_card_replaces_onboarding_during_initial_sync(
+    qapp: QApplication,
+    tmp_path,
+) -> None:
+    repo = PlaylistRepository(tmp_path / "empty_loading.db")
+    settings = AppSettings(theme=ThemeMode.LIGHT, ui_scale=1.0, demo_mode=False)
+    window = MainWindow(settings=settings, repository=repo, provider=None)
+    window.show()
+    qapp.processEvents()
+
+    assert window._empty_card.isVisible()
+    assert not window._loading_card.isVisible()
+
+    # Simulate initial library download in progress on empty cache
+    window._set_busy(True, "Завантаження «Улюблене» (1/10)…")
+    qapp.processEvents()
+
+    assert not window._empty_card.isVisible()
+    assert window._loading_card.isVisible()
+    assert window._loading_step_lbl.text() == "Завантаження «Улюблене» (1/10)…"
+
+    window._on_worker_progress(3, 10, "Завантаження «Рок» (3/10)…")
+    qapp.processEvents()
+    assert window._loading_progress_bar.value() == 3
+    assert window._loading_progress_bar.maximum() == 10
+    window.close()
+
+
+def test_liked_playlist_shows_unassigned_column_and_filter_chip(
+    qapp: QApplication,
+    tmp_path,
+) -> None:
+    repo = PlaylistRepository(tmp_path / "liked_ui.db")
+    provider = DemoMusicProvider(latency_sec=0.0)
+    SyncService(repo, provider).pull_all()
+
+    settings = AppSettings(
+        theme=ThemeMode.LIGHT,
+        ui_scale=1.0,
+        demo_mode=True,
+        last_playlist_id="LM",
+    )
+    window = MainWindow(settings=settings, repository=repo, provider=provider)
+    window.show()
+    qapp.processEvents()
+
+    assert not window._table.isColumnHidden(TrackTableModel.COL_PLAYLISTS)
+    assert window._filter_chips["unassigned"].isVisible()
+    assert "(4)" in window._filter_chips["unassigned"].text()
+
+    # Clicking "Без плейлиста" filters to the 4 unassigned Liked tracks
+    window._filter_chips["unassigned"].click()
+    qapp.processEvents()
+    assert window._proxy_model.rowCount() == 4
+
+    # Switching to a regular playlist hides the Liked-only column and resets filter
+    window._on_playlist_selected("PL_FOCUS_DEEP")
+    qapp.processEvents()
+    assert window._table.isColumnHidden(TrackTableModel.COL_PLAYLISTS)
+    assert not window._filter_chips["unassigned"].isVisible()
+    assert window._filter_chips["all"].isChecked()
+
+    # Verify official YouTube Music browser URL builder and cookie header parser
+    from ytm_manager.ui.widgets.web_player_window import parse_cookie_header
+
+    assert (
+        build_youtube_music_url("abc123", "PL_REAL")
+        == "https://music.youtube.com/watch?v=abc123&list=PL_REAL"
+    )
+    assert parse_cookie_header("SID=111; __Secure-3PSID=abc=def; ") == [
+        ("SID", "111"),
+        ("__Secure-3PSID", "abc=def"),
+    ]
+    window.close()
