@@ -12,6 +12,7 @@ from ytmusicapi.models.content.enums import LikeStatus, PlaylistSortOrder
 
 from ytm_manager.domain.exceptions import AuthError, ProviderError, SessionExpiredError
 from ytm_manager.domain.models import (
+    CatalogTrack,
     Playlist,
     PlaylistSortMode,
     PlaylistTrack,
@@ -468,6 +469,62 @@ class YTMusicProvider:
 
         self._validate_edit_response(response, action="edit_playlist(sortOrder)")
         return "STATUS_SUCCEEDED"
+
+    def search_catalog(
+        self,
+        query: str,
+        filter_type: str | None = "songs",
+        limit: int = 30,
+    ) -> list[CatalogTrack]:
+        clean = query.strip()
+        if not clean:
+            return []
+        try:
+            raw_results = self._client.search(clean, filter=filter_type, limit=limit)
+        except Exception as exc:
+            _raise_provider_error(exc, "Помилка пошуку в каталозі YouTube Music")
+
+        tracks: list[CatalogTrack] = []
+        seen_vids: set[str] = set()
+        for item in raw_results or []:
+            if not isinstance(item, dict):
+                continue
+            vid = str(item.get("videoId") or "").strip()
+            if not vid or vid in seen_vids:
+                continue
+            seen_vids.add(vid)
+
+            artists_list = item.get("artists") or []
+            artists = ", ".join(
+                str(a.get("name", "")).strip()
+                for a in artists_list
+                if isinstance(a, dict) and a.get("name")
+            )
+            album_obj = item.get("album")
+            album = str(album_obj.get("name", "")).strip() if isinstance(album_obj, dict) else ""
+            duration = str(item.get("duration") or "").strip()
+            duration_seconds = _parse_duration_seconds(duration, item.get("duration_seconds"))
+            thumbs = item.get("thumbnails") or []
+            thumb_url = ""
+            if isinstance(thumbs, list):
+                for entry in thumbs:
+                    if isinstance(entry, dict) and entry.get("url"):
+                        thumb_url = str(entry["url"]).strip()
+                        break
+
+            tracks.append(
+                CatalogTrack(
+                    video_id=vid,
+                    title=str(item.get("title") or "Unknown Track").strip(),
+                    artists=artists or "Unknown Artist",
+                    album=album,
+                    duration=duration,
+                    duration_seconds=duration_seconds,
+                    thumbnail_url=thumb_url,
+                    result_type=str(item.get("resultType") or "song"),
+                )
+            )
+        return tracks
 
     @staticmethod
     def _validate_edit_response(response: Any, action: str) -> dict[str, str]:

@@ -13,10 +13,10 @@ The interface follows [DESIGN.md](DESIGN.md) (Google Material Design 3 principle
   - Bulk remove, copy, and idempotent two-phase move between playlists with **live duplicate-skip preview** (`Skip tracks already in destination playlist`).
   - **Direct Unlike in Liked Songs (`LM`)**: stage and batch-apply unlikes (`rate_song(..., INDIFFERENT)`) straight from the sync queue.
   - One-click duplicate detection and **Unavailable tracks** cleanup (`is_available` filter + review dialog).
-  - **Global Library Search (`Ctrl+Shift+F`)**: search across all cached playlists simultaneously, jump directly to any track, or bulk-stage removals across multiple playlists.
-  - **Top Artists grouping**: inspect artists ranked by track count in a playlist and select all tracks by an artist in one click (also available via table right-click).
-  - **Playlist management & Backup/Export**: edit playlist title/description/privacy, delete playlists, and export single playlists or the entire library to **CSV** (Excel-ready UTF-8 BOM) or **JSON**.
-  - **Russian music filter**: two-tier transparent scanner (high/medium confidence with explicit match reasons) plus persistent user allowlist/blocklist (`ru_filter_rules.json`).
+  - **Global Library Search (`Ctrl+Shift+F`) & Online Catalog Search (`Ctrl+K`)**: search across all cached playlists or search YouTube Music online (`yt.search`) to preview and stage new tracks directly into any editable playlist.
+  - **Statistics & Top Artists**: inspect total playlist/library duration, unique artists, Top-10 artists, and playlist breakdown, or select all tracks by an artist in one click.
+  - **Playlist management, Export & Backup Import/Restore**: edit playlist title/description/privacy, delete playlists, export single playlists or the full library to **CSV** / **JSON**, and import/restore JSON or CSV backups into existing or newly created playlists.
+  - **Russian music filter & Rules Editor**: two-tier transparent scanner (high/medium confidence with explicit match reasons) plus a dedicated **My Rules** tab to inspect, add, and remove allowlist/blocklist artists and tracks (`ru_filter_rules.json`).
   - **Liked Songs (`LM`) coverage tracker**: highlights liked tracks not yet added to any other playlist, with quick filters and live updates.
   - **Sorting**: instant local view sorting as well as native YouTube Music server-side sorting by date added (`NEWEST_FIRST` / `NEWEST_LAST`), title, or artist.
 - **Transparent server sync & session health**:

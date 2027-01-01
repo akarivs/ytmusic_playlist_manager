@@ -164,3 +164,51 @@ def test_liked_playlist_membership_tracks_unassigned_and_updates_on_copy(
     playlist_service.stage_copy_tracks("LM", "PL_FOCUS_DEEP", [target.row_id])
     updated_memberships = playlist_service.get_other_playlist_memberships(exclude_playlist_id="LM")
     assert "Deep Focus & Coding" in updated_memberships[target.video_id]
+
+
+def test_stage_add_catalog_tracks_and_statistics(
+    playlist_service: PlaylistService,
+    sync_service: SyncService,
+) -> None:
+    from ytm_manager.domain.models import CatalogTrack
+
+    sync_service.pull_all()
+    existing_drive = playlist_service.list_tracks("PL_DRIVE_NIGHT")
+
+    new_tracks = [
+        CatalogTrack(
+            video_id=existing_drive[0].video_id,  # duplicate!
+            title=existing_drive[0].title,
+            artists=existing_drive[0].artists,
+            duration="4:18",
+            duration_seconds=258,
+        ),
+        CatalogTrack(
+            video_id="vid_new_catalog_1",
+            title="Starlight",
+            artists="Muse",
+            album="Black Holes",
+            duration="4:00",
+            duration_seconds=240,
+        ),
+    ]
+    ops = playlist_service.stage_add_catalog_tracks(
+        "PL_DRIVE_NIGHT",
+        new_tracks,
+        skip_duplicates=True,
+    )
+    assert len(ops) == 1
+    assert ops[0].video_id == "vid_new_catalog_1"
+
+    pl_stats = playlist_service.compute_playlist_stats("PL_FOCUS_DEEP")
+    assert pl_stats.track_count == 8
+    assert pl_stats.duplicate_count == 1
+    assert pl_stats.total_duration_seconds > 0
+    assert pl_stats.unique_artists >= 4
+    assert pl_stats.longest_track is not None
+
+    lib_stats = playlist_service.compute_library_stats()
+    assert lib_stats.playlist_count == 4
+    assert lib_stats.total_tracks > lib_stats.unique_tracks
+    assert lib_stats.total_duration_seconds > pl_stats.total_duration_seconds
+    assert len(lib_stats.playlist_breakdown) == 4

@@ -33,7 +33,13 @@ from PySide6.QtWidgets import (
 
 from ytm_manager.config.settings import AppSettings, LanguageMode, ThemeMode, save_settings
 from ytm_manager.domain.exceptions import AuthError, YtmManagerError
-from ytm_manager.domain.models import Playlist, PlaylistSortMode, PlaylistTrack, TrackSyncState
+from ytm_manager.domain.models import (
+    CatalogTrack,
+    Playlist,
+    PlaylistSortMode,
+    PlaylistTrack,
+    TrackSyncState,
+)
 from ytm_manager.domain.ru_filter import load_ru_rules
 from ytm_manager.i18n import set_language, tr
 from ytm_manager.infrastructure.storage.repository import PlaylistRepository
@@ -41,6 +47,7 @@ from ytm_manager.infrastructure.youtube.client import YTMusicProvider
 from ytm_manager.infrastructure.youtube.demo_provider import DemoMusicProvider
 from ytm_manager.infrastructure.youtube.protocol import MusicProvider
 from ytm_manager.services.export_service import (
+    ImportedPlaylist,
     export_library_csv,
     export_library_json,
     export_playlist_csv,
@@ -59,9 +66,12 @@ from ytm_manager.ui.design.thumbnail_cache import ThumbnailCache
 from ytm_manager.ui.design.tokens import DesignTokens, get_tokens
 from ytm_manager.ui.dialogs.artists_dialog import ArtistsDialog
 from ytm_manager.ui.dialogs.auth_dialog import AuthDialog
+from ytm_manager.ui.dialogs.catalog_search_dialog import CatalogSearchDialog
 from ytm_manager.ui.dialogs.duplicates_dialog import DuplicatesDialog
 from ytm_manager.ui.dialogs.global_search_dialog import GlobalSearchDialog
+from ytm_manager.ui.dialogs.import_dialog import ImportBackupDialog
 from ytm_manager.ui.dialogs.ru_filter_dialog import RuFilterDialog
+from ytm_manager.ui.dialogs.stats_dialog import StatisticsDialog, format_duration_human
 from ytm_manager.ui.dialogs.transfer_dialog import (
     EditPlaylistDialog,
     NewPlaylistDialog,
@@ -491,6 +501,7 @@ class MainWindow(QMainWindow):
     def _bind_shortcuts(self) -> None:
         QShortcut(QKeySequence("Ctrl+F"), self, self._track_search.setFocus)
         QShortcut(QKeySequence("Ctrl+Shift+F"), self, self._on_open_global_search)
+        QShortcut(QKeySequence("Ctrl+K"), self, self._on_open_catalog_search)
         QShortcut(QKeySequence("Ctrl+S"), self, self._on_push_pending)
         QShortcut(QKeySequence("Ctrl+R"), self, self._on_refresh_current_playlist)
         QShortcut(QKeySequence("Delete"), self._table, self._on_delete_selected)
@@ -867,6 +878,9 @@ class MainWindow(QMainWindow):
 
         self._playlist_title_lbl.setText(playlist.title)
         meta_parts = [tr("header.meta_cached", count=len(tracks))]
+        total_secs = sum(max(0, t.duration_seconds) for t in tracks)
+        if total_secs > 0:
+            meta_parts.append(format_duration_human(total_secs))
         if is_liked:
             meta_parts.append(tr("header.meta_unassigned", count=unassigned_count))
         if unavailable_count > 0:
@@ -1069,6 +1083,15 @@ class MainWindow(QMainWindow):
         act_search.triggered.connect(self._on_open_global_search)
         menu.addAction(act_search)
 
+        act_catalog = QAction(tr("menu.tools.catalog_search"), self)
+        act_catalog.setEnabled(not self._busy and self._sync_service is not None)
+        act_catalog.triggered.connect(self._on_open_catalog_search)
+        menu.addAction(act_catalog)
+
+        act_stats = QAction(tr("menu.tools.stats"), self)
+        act_stats.triggered.connect(self._on_open_statistics)
+        menu.addAction(act_stats)
+
         menu.addSeparator()
 
         act_thumbs = QAction(tr("menu.tools.show_thumbnails"), self)
@@ -1078,6 +1101,11 @@ class MainWindow(QMainWindow):
         menu.addAction(act_thumbs)
 
         menu.addSeparator()
+
+        act_import = QAction(tr("menu.tools.import_backup"), self)
+        act_import.setEnabled(not self._busy)
+        act_import.triggered.connect(self._on_import_backup)
+        menu.addAction(act_import)
 
         act_exp_pl = QAction(tr("menu.tools.export_playlist"), self)
         act_exp_pl.triggered.connect(lambda: self._on_export_playlist(playlist.playlist_id))
@@ -1130,6 +1158,132 @@ class MainWindow(QMainWindow):
                 5000,
             )
             self._maybe_auto_sync()
+
+    def _on_open_catalog_search(self) -> None:
+        if self._sync_service is None or self._busy:
+            return
+        playlists = self._playlist_service.list_playlists()
+        dlg = CatalogSearchDialog(
+            tokens=self._tokens,
+            provider=self._sync_service.provider,
+            playlists=playlists,
+            active_playlist_id=self._active_playlist_id,
+            on_play_track=self._on_play_catalog_track,
+            parent=self,
+        )
+        if dlg.exec() != CatalogSearchDialog.DialogCode.Accepted:
+            return
+        if not dlg.selected_tracks or not dlg.target_playlist_id:
+            return
+
+        ops = self._playlist_service.stage_add_catalog_tracks(
+            dlg.target_playlist_id,
+            dlg.selected_tracks,
+            source_label="YouTube Music",
+            skip_duplicates=dlg.skip_duplicates,
+        )
+        self._reload_ui_from_cache()
+        self._status_bar.showMessage(tr("status.staged_catalog_add", count=len(ops)), 5000)
+        self._maybe_auto_sync()
+
+    def _on_play_catalog_track(self, track: CatalogTrack) -> None:
+        if self._settings.demo_mode or track.video_id.startswith("vid_"):
+            self._status_bar.showMessage(tr("demo.no_links"), 4000)
+            return
+        url = build_youtube_music_url(track.video_id)
+        player = self._ensure_web_player()
+        player.open_track(url=url, title=track.title, artists=track.artists)
+
+    def _on_open_statistics(self) -> None:
+        playlist_stats = (
+            self._playlist_service.compute_playlist_stats(self._active_playlist_id)
+            if self._active_playlist_id
+            else None
+        )
+        library_stats = self._playlist_service.compute_library_stats()
+        dlg = StatisticsDialog(
+            tokens=self._tokens,
+            playlist_stats=playlist_stats,
+            library_stats=library_stats,
+            parent=self,
+        )
+        if dlg.exec() == StatisticsDialog.DialogCode.Accepted and dlg.selected_artist:
+            self._select_by_artist(dlg.selected_artist)
+
+    def _on_import_backup(self) -> None:
+        if self._busy:
+            return
+        playlists = self._playlist_service.list_playlists()
+        dlg = ImportBackupDialog(
+            tokens=self._tokens,
+            playlists=playlists,
+            active_playlist_id=self._active_playlist_id,
+            can_create_playlists=self._sync_service is not None,
+            parent=self,
+        )
+        if dlg.exec() != ImportBackupDialog.DialogCode.Accepted or not dlg.selected_playlists:
+            return
+
+        if not dlg.create_new_playlists and dlg.target_playlist_id:
+            all_tracks = [t for pl in dlg.selected_playlists for t in pl.tracks]
+            ops = self._playlist_service.stage_add_catalog_tracks(
+                dlg.target_playlist_id,
+                all_tracks,
+                source_label="Backup",
+                skip_duplicates=dlg.skip_duplicates,
+            )
+            self._reload_ui_from_cache()
+            self._status_bar.showMessage(
+                tr("status.staged_import_existing", count=len(ops)),
+                5000,
+            )
+            self._maybe_auto_sync()
+            return
+
+        if self._sync_service is None:
+            return
+
+        imported_list: list[ImportedPlaylist] = list(dlg.selected_playlists)
+        sync_svc = self._sync_service
+
+        def _create_and_stage() -> tuple[int, int, str | None]:
+            created_count = 0
+            staged_tracks = 0
+            last_pid: str | None = None
+            for item in imported_list:
+                created = sync_svc.create_playlist(
+                    title=item.title,
+                    description=item.description,
+                    privacy=item.privacy if item.privacy in ("PRIVATE", "UNLISTED", "PUBLIC")
+                    else "PRIVATE",
+                )
+                created_count += 1
+                last_pid = created.playlist_id
+                ops = self._playlist_service.stage_add_catalog_tracks(
+                    created.playlist_id,
+                    item.tracks,
+                    source_label="Backup",
+                    skip_duplicates=False,
+                )
+                staged_tracks += len(ops)
+            return created_count, staged_tracks, last_pid
+
+        def _on_done(result: tuple[int, int, str | None]) -> None:
+            created_cnt, tracks_cnt, last_pid = result
+            if last_pid:
+                self._active_playlist_id = last_pid
+            self._reload_ui_from_cache()
+            self._status_bar.showMessage(
+                tr("status.import_created", playlists=created_cnt, tracks=tracks_cnt),
+                6000,
+            )
+            self._maybe_auto_sync()
+
+        self._run_async(
+            _create_and_stage,
+            busy_message=tr("status.importing_creating", count=len(imported_list)),
+            on_done=_on_done,
+        )
 
     def _on_open_artists_dialog(self) -> None:
         if not self._active_playlist_id:

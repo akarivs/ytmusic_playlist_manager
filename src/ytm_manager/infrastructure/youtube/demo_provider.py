@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from ytm_manager.domain.exceptions import ProviderError
 from ytm_manager.domain.models import (
+    CatalogTrack,
     Playlist,
     PlaylistSortMode,
     PlaylistTrack,
@@ -297,6 +298,49 @@ class DemoMusicProvider:
         for idx, track in enumerate(tracks):
             track.position = idx
         return "STATUS_SUCCEEDED"
+
+    def search_catalog(
+        self,
+        query: str,
+        filter_type: str | None = "songs",
+        limit: int = 30,
+    ) -> list[CatalogTrack]:
+        self._sleep()
+        q = query.strip().lower()
+        if not q:
+            return []
+
+        extra_catalog = [
+            CatalogTrack(
+                "vid_cat_01", "Starlight", "Muse", "Black Holes and Revelations", "4:00", 240
+            ),
+            CatalogTrack("vid_cat_02", "Time is Running Out", "Muse", "Absolution", "3:56", 236),
+            CatalogTrack("vid_cat_03", "Veridis Quo", "Daft Punk", "Discovery", "5:45", 345),
+            CatalogTrack("vid_cat_04", "Intro", "The xx", "xx", "2:07", 127),
+            CatalogTrack("vid_cat_05", "Обійми", "Океан Ельзи", "Земля", "3:44", 224),
+            CatalogTrack("vid_cat_06", "Шум", "Go_A", "SHUM", "2:52", 172),
+        ]
+        pool: dict[str, CatalogTrack] = {t.video_id: t for t in extra_catalog}
+        for t in self._catalog_by_video_id().values():
+            pool.setdefault(
+                t.video_id,
+                CatalogTrack(
+                    video_id=t.video_id,
+                    title=t.title,
+                    artists=t.artists,
+                    album=t.album,
+                    duration=t.duration,
+                    duration_seconds=t.duration_seconds,
+                    thumbnail_url=t.thumbnail_url,
+                ),
+            )
+
+        hits = [
+            ct
+            for ct in pool.values()
+            if q in ct.title.lower() or q in ct.artists.lower() or q in ct.album.lower()
+        ]
+        return hits[:limit]
 
     def _catalog_by_video_id(self) -> dict[str, PlaylistTrack]:
         catalog: dict[str, PlaylistTrack] = {}

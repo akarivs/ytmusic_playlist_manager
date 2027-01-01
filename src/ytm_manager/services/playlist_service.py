@@ -8,10 +8,13 @@ from collections.abc import Iterable
 
 from ytm_manager.domain.exceptions import YtmManagerError
 from ytm_manager.domain.models import (
+    CatalogTrack,
     GlobalSearchHit,
+    LibraryStats,
     OperationStatus,
     OperationType,
     Playlist,
+    PlaylistStats,
     PlaylistTrack,
     SyncOperation,
     SyncSummary,
@@ -478,6 +481,159 @@ class PlaylistService:
 
     def clear_accepted_history(self) -> int:
         return self._repo.clear_accepted_history()
+
+    def stage_add_catalog_tracks(
+        self,
+        target_playlist_id: str,
+        catalog_tracks: Iterable[CatalogTrack],
+        *,
+        source_label: str = "YouTube Music",
+        skip_duplicates: bool = True,
+    ) -> list[SyncOperation]:
+        """Stage online catalog or imported backup tracks for addition into an editable playlist."""
+        target = self._require_playlist(target_playlist_id)
+        if not target.is_editable:
+            raise YtmManagerError(f"У плейлист «{target.title}» не можна додавати треки напряму.")
+
+        existing_target = self._repo.list_tracks(target_playlist_id)
+        existing_video_ids = (
+            self._repo.get_active_video_ids(target_playlist_id) if skip_duplicates else set()
+        )
+        next_pos = len(existing_target)
+        staged_ops: list[SyncOperation] = []
+
+        for item in catalog_tracks:
+            vid = item.video_id.strip()
+            if not vid:
+                continue
+            if skip_duplicates and vid in existing_video_ids:
+                continue
+            if skip_duplicates:
+                existing_video_ids.add(vid)
+
+            target_row_id = PlaylistTrack.build_row_id(target_playlist_id, vid)
+            staged_track = PlaylistTrack(
+                row_id=target_row_id,
+                playlist_id=target_playlist_id,
+                video_id=vid,
+                set_video_id=None,
+                position=next_pos,
+                title=item.title or vid,
+                artists=item.artists,
+                album=item.album,
+                duration=item.duration,
+                duration_seconds=item.duration_seconds,
+                thumbnail_url=item.thumbnail_url,
+                is_available=True,
+                sync_state=TrackSyncState.PENDING_ADD,
+                updated_at=utc_now(),
+            )
+            next_pos += 1
+
+            op = SyncOperation(
+                op_id=SyncOperation.new_id(),
+                op_type=OperationType.ADD_TRACK,
+                status=OperationStatus.PENDING,
+                source_playlist_id=target.playlist_id,
+                source_playlist_title=source_label,
+                target_playlist_id=target.playlist_id,
+                target_playlist_title=target.title,
+                target_row_id=target_row_id,
+                video_id=vid,
+                track_title=staged_track.title,
+                track_artists=staged_track.artists,
+            )
+            self._repo.upsert_track(staged_track)
+            self._repo.add_operation(op)
+            staged_ops.append(op)
+
+        logger.info(
+            "Staged %d catalog/import tracks -> %s (skip_duplicates=%s)",
+            len(staged_ops),
+            target_playlist_id,
+            skip_duplicates,
+        )
+        return staged_ops
+
+    def compute_playlist_stats(self, playlist_id: str) -> PlaylistStats:
+        """Compute factual duration, artist, duplicate, and availability stats for a playlist."""
+        playlist = self._require_playlist(playlist_id)
+        tracks = [
+            t
+            for t in self._repo.list_tracks(playlist_id)
+            if t.sync_state != TrackSyncState.PENDING_REMOVE
+        ]
+        total_secs = sum(max(0, t.duration_seconds) for t in tracks)
+        avg_secs = total_secs // len(tracks) if tracks else 0
+        artist_counts = self.get_top_artists(playlist_id)
+        dupes = self.find_duplicates(playlist_id)
+        unavail = sum(1 for t in tracks if not t.is_available)
+        longest = max(tracks, key=lambda t: t.duration_seconds, default=None)
+        if longest is not None and longest.duration_seconds <= 0:
+            longest = None
+
+        return PlaylistStats(
+            playlist_id=playlist.playlist_id,
+            playlist_title=playlist.title,
+            track_count=len(tracks),
+            total_duration_seconds=total_secs,
+            avg_duration_seconds=avg_secs,
+            unique_artists=len(artist_counts),
+            duplicate_count=len(dupes),
+            unavailable_count=unavail,
+            top_artists=artist_counts[:10],
+            longest_track=longest,
+        )
+
+    def compute_library_stats(self) -> LibraryStats:
+        """Compute aggregate statistics across all cached playlists."""
+        playlists = self._repo.list_playlists()
+        total_tracks = 0
+        unique_vids: set[str] = set()
+        total_secs = 0
+        artist_counts: dict[str, int] = {}
+        display_names: dict[str, str] = {}
+        breakdown: list[tuple[str, int, int]] = []
+
+        for pl in playlists:
+            tracks = [
+                t
+                for t in self._repo.list_tracks(pl.playlist_id)
+                if t.sync_state != TrackSyncState.PENDING_REMOVE
+            ]
+            pl_secs = sum(max(0, t.duration_seconds) for t in tracks)
+            total_tracks += len(tracks)
+            total_secs += pl_secs
+            breakdown.append((pl.title, len(tracks), pl_secs))
+
+            for t in tracks:
+                unique_vids.add(t.video_id)
+                for raw_part in t.artists.split(","):
+                    clean = raw_part.strip()
+                    if not clean:
+                        continue
+                    key = clean.lower()
+                    display_names.setdefault(key, clean)
+                    artist_counts[key] = artist_counts.get(key, 0) + 1
+
+        top_artists = [
+            (display_names[k], cnt)
+            for k, cnt in sorted(
+                artist_counts.items(),
+                key=lambda kv: (-kv[1], display_names[kv[0]].lower()),
+            )[:10]
+        ]
+        breakdown.sort(key=lambda item: (-item[1], item[0].lower()))
+
+        return LibraryStats(
+            playlist_count=len(playlists),
+            total_tracks=total_tracks,
+            unique_tracks=len(unique_vids),
+            total_duration_seconds=total_secs,
+            unique_artists=len(artist_counts),
+            top_artists=top_artists,
+            playlist_breakdown=breakdown,
+        )
 
     def _require_playlist(self, playlist_id: str) -> Playlist:
         playlist = self._repo.get_playlist(playlist_id)

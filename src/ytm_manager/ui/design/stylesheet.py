@@ -493,6 +493,29 @@ QCheckBox::indicator:disabled, QAbstractItemView::indicator:disabled {{
     border-color: {c.outline_variant};
 }}
 
+QRadioButton {{
+    spacing: {t.space_2}px;
+    font-size: {ty.body_medium}pt;
+    color: {c.on_surface};
+}}
+
+QRadioButton::indicator {{
+    width: {t.px(18)}px;
+    height: {t.px(18)}px;
+    border-radius: {t.px(9)}px;
+    border: 1.5px solid {c.outline};
+    background-color: {c.surface};
+}}
+
+QRadioButton::indicator:hover {{
+    border-color: {c.primary};
+}}
+
+QRadioButton::indicator:checked {{
+    border: 5px solid {c.primary};
+    background-color: {c.surface};
+}}
+
 /* ==================== Progress & Status Bar ==================== */
 QProgressBar {{
     background-color: {c.surface_container_high};

@@ -317,6 +317,7 @@ class RuFilterRules:
     blocked_artists: set[str] = field(default_factory=set)
     allowed_artists: set[str] = field(default_factory=set)
     allowed_video_ids: set[str] = field(default_factory=set)
+    allowed_video_labels: dict[str, str] = field(default_factory=dict)
 
     _GENERIC_ARTISTS = frozenset({"невідомий виконавець", "unknown artist", "various artists"})
 
@@ -330,20 +331,34 @@ class RuFilterRules:
             self.blocked_artists.add(norm)
             self.allowed_artists.discard(norm)
 
+    def remove_blocked(self, artist: str) -> None:
+        self.blocked_artists.discard(self.normalize(artist))
+
     def add_allowed(self, artist: str) -> None:
         norm = self.normalize(artist)
         if norm and norm not in self._GENERIC_ARTISTS:
             self.allowed_artists.add(norm)
             self.blocked_artists.discard(norm)
 
-    def add_allowed_video(self, video_id: str) -> None:
+    def remove_allowed(self, artist: str) -> None:
+        self.allowed_artists.discard(self.normalize(artist))
+
+    def add_allowed_video(self, video_id: str, label: str = "") -> None:
         vid = video_id.strip()
         if vid:
             self.allowed_video_ids.add(vid)
+            if label.strip():
+                self.allowed_video_labels[vid] = label.strip()
+
+    def remove_allowed_video(self, video_id: str) -> None:
+        vid = video_id.strip()
+        self.allowed_video_ids.discard(vid)
+        self.allowed_video_labels.pop(vid, None)
 
     def add_allowed_track(self, track: PlaylistTrack, include_artists: bool = True) -> None:
         """Whitelist a specific track (and optionally all of its non-generic artists)."""
-        self.add_allowed_video(track.video_id)
+        label = f"{track.title} — {track.artists}" if track.artists else track.title
+        self.add_allowed_video(track.video_id, label=label)
         if include_artists:
             full_norm = self.normalize(track.artists)
             if full_norm and full_norm not in self._GENERIC_ARTISTS:
@@ -359,6 +374,12 @@ def load_ru_rules(path: Path) -> RuFilterRules:
         return RuFilterRules()
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
+        raw_labels = raw.get("allowed_video_labels", {})
+        labels = (
+            {str(k).strip(): str(v).strip() for k, v in raw_labels.items() if k and v}
+            if isinstance(raw_labels, dict)
+            else {}
+        )
         return RuFilterRules(
             blocked_artists={
                 RuFilterRules.normalize(x) for x in raw.get("blocked_artists", []) if x
@@ -369,6 +390,7 @@ def load_ru_rules(path: Path) -> RuFilterRules:
             allowed_video_ids={
                 str(x).strip() for x in raw.get("allowed_video_ids", []) if str(x).strip()
             },
+            allowed_video_labels=labels,
         )
     except (OSError, ValueError, TypeError):
         return RuFilterRules()
@@ -381,6 +403,11 @@ def save_ru_rules(rules: RuFilterRules, path: Path) -> None:
         "blocked_artists": sorted(rules.blocked_artists),
         "allowed_artists": sorted(rules.allowed_artists),
         "allowed_video_ids": sorted(rules.allowed_video_ids),
+        "allowed_video_labels": {
+            vid: rules.allowed_video_labels[vid]
+            for vid in sorted(rules.allowed_video_ids)
+            if vid in rules.allowed_video_labels
+        },
     }
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")

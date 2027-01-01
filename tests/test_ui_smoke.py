@@ -367,3 +367,83 @@ def test_toast_overlay_chevron_and_thumbnail_toggle(
     window._on_toggle_thumbnails(True)
     assert window._settings.show_thumbnails is True
     window.close()
+
+
+def test_new_dialogs_catalog_stats_import_and_ru_rules_tab(
+    qapp: QApplication,
+    repo: PlaylistRepository,
+    tmp_path,
+) -> None:
+    from ytm_manager.domain.models import PlaylistTrack
+    from ytm_manager.domain.ru_filter import load_ru_rules
+    from ytm_manager.services.export_service import export_playlist_json
+    from ytm_manager.ui.dialogs.catalog_search_dialog import CatalogSearchDialog
+    from ytm_manager.ui.dialogs.import_dialog import ImportBackupDialog
+    from ytm_manager.ui.dialogs.ru_filter_dialog import RuFilterDialog
+    from ytm_manager.ui.dialogs.stats_dialog import StatisticsDialog
+
+    provider = DemoMusicProvider(latency_sec=0.0)
+    pl_svc = PlaylistService(repo)
+    SyncService(repo, provider).pull_all()
+    tokens = get_tokens(ThemeMode.DARK, 1.0)
+
+    # 1. Catalog search dialog populates results from provider
+    cat_dlg = CatalogSearchDialog(tokens, provider, pl_svc.list_playlists(), "PL_DRIVE_NIGHT")
+    hits = provider.search_catalog("Muse")
+    assert len(hits) >= 1
+    cat_dlg._on_search_finished(hits)
+    assert cat_dlg._table.rowCount() == len(hits)
+    cat_dlg.close()
+
+    # 2. Statistics dialog renders playlist & library tabs cleanly
+    st_dlg = StatisticsDialog(
+        tokens,
+        pl_svc.compute_playlist_stats("PL_FOCUS_DEEP"),
+        pl_svc.compute_library_stats(),
+    )
+    assert st_dlg.isEnabled()
+    st_dlg.close()
+
+    # 3. Import backup dialog loads exported JSON and enables import button
+    pl = pl_svc.get_playlist("PL_DRIVE_NIGHT")
+    assert pl is not None
+    backup_file = tmp_path / "backup.json"
+    export_playlist_json(pl, pl_svc.list_tracks("PL_DRIVE_NIGHT"), backup_file)
+    imp_dlg = ImportBackupDialog(tokens, pl_svc.list_playlists(), "PL_FOCUS_DEEP")
+    assert imp_dlg.load_file(backup_file) is True
+    assert imp_dlg._list.count() == 1
+    assert imp_dlg._confirm_btn.isEnabled()
+    imp_dlg.close()
+
+    # 4. RU filter dialog Rules tab lists whitelisted artists & allows removing them live
+    rules_path = tmp_path / "rules_tab.json"
+    tracks = [
+        PlaylistTrack(
+            row_id="r1",
+            playlist_id="pl",
+            video_id="v1",
+            title="Мы вместе",
+            artists="Keep Band",
+            position=0,
+        )
+    ]
+    ru_dlg = RuFilterDialog(
+        tokens=tokens,
+        playlist_title="Test",
+        tracks=tracks,
+        rules=load_ru_rules(rules_path),
+        rules_path=rules_path,
+    )
+    ru_dlg._whitelist_btn.click()
+    qapp.processEvents()
+    assert ru_dlg._list.count() == 0
+    assert ru_dlg._allowed_artists_list.count() == 1
+    assert ru_dlg._allowed_tracks_list.count() == 1
+
+    # Remove artist and track rules via Rules tab -> track reappears in scanner
+    ru_dlg._allowed_artists_list.item(0).setSelected(True)
+    ru_dlg._on_remove_allowed_artists()
+    ru_dlg._allowed_tracks_list.item(0).setSelected(True)
+    ru_dlg._on_remove_allowed_tracks()
+    assert ru_dlg._list.count() == 1
+    ru_dlg.close()

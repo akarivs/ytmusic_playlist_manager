@@ -158,3 +158,46 @@ class GlobalSearchHit:
     track: PlaylistTrack
     playlist_title: str
     playlist_editable: bool
+
+
+@dataclass(frozen=True)
+class CatalogTrack:
+    """Track or video returned from YouTube Music online catalog search (or backup import)."""
+
+    video_id: str
+    title: str
+    artists: str = ""
+    album: str = ""
+    duration: str = ""
+    duration_seconds: int = 0
+    thumbnail_url: str = ""
+    result_type: str = "song"
+
+
+@dataclass(frozen=True)
+class PlaylistStats:
+    """Factual statistics for a single cached playlist."""
+
+    playlist_id: str
+    playlist_title: str
+    track_count: int
+    total_duration_seconds: int
+    avg_duration_seconds: int
+    unique_artists: int
+    duplicate_count: int
+    unavailable_count: int
+    top_artists: list[tuple[str, int]]
+    longest_track: PlaylistTrack | None = None
+
+
+@dataclass(frozen=True)
+class LibraryStats:
+    """Factual statistics aggregated across all cached playlists."""
+
+    playlist_count: int
+    total_tracks: int
+    unique_tracks: int
+    total_duration_seconds: int
+    unique_artists: int
+    top_artists: list[tuple[str, int]]
+    playlist_breakdown: list[tuple[str, int, int]]  # (title, track_count, total_duration_seconds)

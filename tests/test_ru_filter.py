@@ -98,3 +98,30 @@ def test_whitelist_multi_artist_and_generic_artist_tracks_persist(tmp_path: Path
     assert "невідомий виконавець" not in reloaded.allowed_artists
     other_generic = _track("Другая песня ё", "Невідомий виконавець", "", 2)
     assert analyze_track(other_generic, reloaded) is not None
+
+
+def test_ru_rules_remove_allowed_blocked_and_labels_persist(tmp_path: Path) -> None:
+    rules_path = tmp_path / "ru_rules_edit.json"
+    rules = RuFilterRules()
+    t = _track("Мы вместе", "Band X", "", 0)
+    rules.add_allowed_track(t, include_artists=True)
+    rules.add_blocked("Evil Band")
+    save_ru_rules(rules, rules_path)
+
+    loaded = load_ru_rules(rules_path)
+    assert "band x" in loaded.allowed_artists
+    assert "evil band" in loaded.blocked_artists
+    assert t.video_id in loaded.allowed_video_ids
+    assert "Мы вместе" in loaded.allowed_video_labels.get(t.video_id, "")
+
+    loaded.remove_allowed("Band X")
+    loaded.remove_blocked("Evil Band")
+    loaded.remove_allowed_video(t.video_id)
+    save_ru_rules(loaded, rules_path)
+
+    reloaded = load_ru_rules(rules_path)
+    assert not reloaded.allowed_artists
+    assert not reloaded.blocked_artists
+    assert not reloaded.allowed_video_ids
+    assert not reloaded.allowed_video_labels
+    assert analyze_track(t, reloaded) is not None

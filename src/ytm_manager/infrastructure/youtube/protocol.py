@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from ytm_manager.domain.models import Playlist, PlaylistSortMode, PlaylistTrack
+from ytm_manager.domain.models import CatalogTrack, Playlist, PlaylistSortMode, PlaylistTrack
 
 
 class MusicProvider(Protocol):
@@ -68,4 +68,13 @@ class MusicProvider(Protocol):
         sort_mode: PlaylistSortMode,
     ) -> str:
         """Apply a native YouTube Music server-side sort order (e.g. newest/oldest added)."""
+        ...
+
+    def search_catalog(
+        self,
+        query: str,
+        filter_type: str | None = "songs",
+        limit: int = 30,
+    ) -> list[CatalogTrack]:
+        """Search the YouTube Music online catalog for songs or videos to add to playlists."""
         ...
