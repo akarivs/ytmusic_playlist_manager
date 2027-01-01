@@ -30,7 +30,7 @@ All colors are defined centrally in `src/ytm_manager/ui/design/tokens.py`. Hardc
 | `on_surface_variant` | `#5F6368` | Secondary metadata (artist, album, duration, captions) |
 | `outline` | `#747775` | Focused/explicit input borders |
 | `outline_variant` | `#DADCE0` | Hairline 1px section dividers |
-| `primary` | `#1A73E8` | Primary CTA ("Синхронізувати"), active focus ring |
+| `primary` | `#1A73E8` | Primary CTA ("Sync changes"), active focus ring |
 | `on_primary` | `#FFFFFF` | Text/icons on primary fill |
 | `primary_container` | `#E8F0FE` | Active playlist selection, active contextual bar |
 | `on_primary_container` | `#174EA6` | Text/icons inside primary container |
@@ -73,12 +73,12 @@ Built on a strict **4px / 8px spatial rhythm** (multiplied by the user UI scale 
   1. **Navigation Sidebar** (`276px` default, resizable `220–360px`): Account status chip, Quick Sync trigger, Search playlists, Playlist list with track count + pending delta badge.
   2. **Primary Workspace** (fluid center):
      - Header bar (`16px` vertical padding, `24px` horizontal): Playlist title, track count, sync summary pill, Refresh / Dedupe / New Playlist actions.
-     - Search & Filter toolbar (`8px` gap): Live track search, sync-status filter chips (`Усі`, `Очікують`, `Помилки`, `На сервері`).
-     - Contextual Selection Bar (appears cleanly when ≥1 track is selected): Selected count, **Перемістити**, **Копіювати**, **Видалити**, **Скасувати локальні зміни**, **Зняти виділення**.
-     - Track Data Table: `46px` row height (comfortable for HiDPI reading), `12px` horizontal cell padding, crisp hover & selection tint, zero vertical gridlines, subtle horizontal hairlines.
+     - Search & Filter toolbar (`8px` gap): Live track search and segmented sync-status filters (`All`, `Pending`, `Failed`, `Synced`; or `Unassigned` / `In playlists` for Liked Songs).
+     - Contextual Selection Bar (appears cleanly when ≥1 track is selected): Selected count, **Play**, **Move**, **Copy**, **Remove**, **Discard local changes**, **Clear selection**.
+     - Track Data Table: `46px` row height (comfortable for HiDPI reading), `8px` horizontal cell padding, crisp hover & selection tint, zero vertical gridlines, subtle horizontal hairlines.
   3. **Sync Activity Drawer** (`340px` collapsible right pane):
-     - Top summary strip: Pending count / Server-confirmed count / Failed count + `Синхронізувати` button.
-     - Tabbed or segmented list: **Черга (Pending & Failed)** and **Підтверджено (Accepted)**.
+     - Top summary strip: Pending count / Accepted count / Failed count + `Sync changes` button.
+     - Tabbed list: **Queue (Pending & Failed)** and **Confirmed (Accepted)**.
      - Per-operation cards showing action type, track & playlist names, timestamp, server response status, and single-item Retry / Discard buttons.
 
 ### Spacing Scale
@@ -105,7 +105,7 @@ Shape communicates control role — do **not** pill-round every element:
 ### Quiet-by-Default Data Table Rule
 
 - Synced tracks (the baseline 95%+ state) render **quietly** with a muted checkmark and zero colored background fill.
-- Tonal status containers (amber, blue, red) are reserved exclusively for **exceptions and in-flight changes** (`PENDING_REMOVE`, `PENDING_ADD`, `SYNCING`, `FAILED`, `Без плейлиста`) so pending work pops immediately without visual fatigue.
+- Tonal status containers (amber, blue, red) are reserved exclusively for **exceptions and in-flight changes** (`PENDING_REMOVE`, `PENDING_ADD`, `SYNCING`, `FAILED`, `Not in any playlist`) so pending work pops immediately without visual fatigue.
 
 ---
 

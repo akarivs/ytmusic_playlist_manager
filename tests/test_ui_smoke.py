@@ -151,7 +151,7 @@ def test_liked_playlist_shows_unassigned_column_and_filter_chip(
     assert window._filter_chips["unassigned"].isVisible()
     assert "(4)" in window._filter_chips["unassigned"].text()
 
-    # Clicking "Без плейлиста" filters to the 4 unassigned Liked tracks
+    # Clicking the "unassigned" filter chip shows only the 4 Liked tracks not in any playlist
     window._filter_chips["unassigned"].click()
     qapp.processEvents()
     assert window._proxy_model.rowCount() == 4
