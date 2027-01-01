@@ -89,6 +89,7 @@ from ytm_manager.ui.widgets.elided_label import ElidedLabel
 from ytm_manager.ui.widgets.sidebar import PlaylistSidebar
 from ytm_manager.ui.widgets.sync_panel import SyncActivityPanel
 from ytm_manager.ui.widgets.toast_overlay import ToastOverlay
+from ytm_manager.ui.widgets.web_player_window import EmbeddedYouTubeMusicPlayer
 from ytm_manager.ui.workers import BackgroundTaskManager
 
 logger = logging.getLogger(__name__)
@@ -367,6 +368,17 @@ class MainWindow(QMainWindow):
         self._table.setColumnHidden(TrackTableModel.COL_PLAYLISTS, True)
 
         vbox.addWidget(self._table, 1)
+
+        # Docked in-app official YouTube Music web player (lazy QWebEngineView, hidden until Play)
+        auth_path = None if self._settings.demo_mode else self._settings.resolved_auth_path
+        self._web_player = EmbeddedYouTubeMusicPlayer(
+            tokens=self._tokens,
+            profile_dir=self._settings.web_profile_dir,
+            auth_path=auth_path,
+            parent=container,
+        )
+        self._web_player.visibility_changed.connect(self._on_player_visibility_changed)
+        vbox.addWidget(self._web_player)
 
         # Floating bottom selection bar (zero layout shift on click / double-click!)
         self._selection_bar = QFrame(container)
@@ -985,8 +997,13 @@ class MainWindow(QMainWindow):
 
     def _position_selection_bar(self) -> None:
         parent = self._center_workspace
+        player_h = (
+            self._web_player.height()
+            if self._web_player and self._web_player.isVisible()
+            else 0
+        )
         if parent is None or not self._selection_bar.isVisible():
-            self._status_bar.set_bottom_offset(0)
+            self._status_bar.set_bottom_offset(player_h)
             return
         max_w = max(240, parent.width() - self._tokens.space_6 * 2)
         self._selection_bar.setMaximumWidth(max_w)
@@ -994,10 +1011,13 @@ class MainWindow(QMainWindow):
         w = min(self._selection_bar.sizeHint().width(), max_w)
         h = self._selection_bar.sizeHint().height()
         x = max(self._tokens.space_4, (parent.width() - w) // 2)
-        y = max(self._tokens.space_4, parent.height() - h - self._tokens.space_5)
+        y = max(self._tokens.space_4, parent.height() - player_h - h - self._tokens.space_5)
         self._selection_bar.setGeometry(x, y, w, h)
         self._selection_bar.raise_()
-        self._status_bar.set_bottom_offset(h + self._tokens.space_3)
+        self._status_bar.set_bottom_offset(player_h + h + self._tokens.space_3)
+
+    def _on_player_visibility_changed(self, _visible: bool) -> None:
+        self._position_selection_bar()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt override)
         if (
@@ -1012,7 +1032,12 @@ class MainWindow(QMainWindow):
         if self._table.selectionModel():
             self._table.selectionModel().clearSelection()
         self._selection_bar.hide()
-        self._status_bar.set_bottom_offset(0)
+        player_h = (
+            self._web_player.height()
+            if self._web_player and self._web_player.isVisible()
+            else 0
+        )
+        self._status_bar.set_bottom_offset(player_h)
 
     def _on_table_context_menu(self, pos: QPoint) -> None:
         idx = self._table.indexAt(pos)
@@ -1696,17 +1721,7 @@ class MainWindow(QMainWindow):
         if track is not None:
             self._open_track_in_player(track)
 
-    def _ensure_web_player(self) -> Any:
-        if self._web_player is None:
-            from ytm_manager.ui.widgets.web_player_window import YouTubeMusicWebWindow
-
-            auth_path = None if self._settings.demo_mode else self._settings.resolved_auth_path
-            self._web_player = YouTubeMusicWebWindow(
-                tokens=self._tokens,
-                profile_dir=self._settings.web_profile_dir,
-                auth_path=auth_path,
-                parent=None,
-            )
+    def _ensure_web_player(self) -> EmbeddedYouTubeMusicPlayer:
         return self._web_player
 
     def _open_track_in_player(self, track: PlaylistTrack) -> None:
@@ -1714,8 +1729,7 @@ class MainWindow(QMainWindow):
             self._status_bar.showMessage(tr("demo.no_links"), 5000)
             return
         url = build_youtube_music_url(track.video_id, track.playlist_id)
-        player = self._ensure_web_player()
-        player.open_track(track, url)
+        self._web_player.open_track(track, url)
         self._status_bar.showMessage(tr("status.opened_player", title=track.title), 4000)
 
     def _open_track_in_external_browser(self, track: PlaylistTrack) -> None:

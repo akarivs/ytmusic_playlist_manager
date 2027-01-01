@@ -204,6 +204,10 @@
   "player.window_title": "YouTube Music — Player",
   "player.default_label": "Official YouTube Music Player",
   "player.open_external": "Open in browser",
+  "player.play_pause": "Play / Pause",
+  "player.expand": "Expand",
+  "player.compact": "Compact",
+  "player.stop_close_tip": "Stop playback and hide player",
 
   "dialog.auth.window_title": "Connect YouTube Music",
   "dialog.auth.heading": "Connect your YouTube Music account",
@@ -333,6 +337,7 @@
   "dialog.catalog.no_results": "No matching tracks found on YouTube Music.",
   "dialog.catalog.error": "Search error: {error}",
   "dialog.catalog.target_label": "Add to playlist:",
+  "dialog.catalog.preview_btn": "Play preview",
   "dialog.catalog.add_btn": "Add to queue ({count})",
 
   "stats.duration_hm": "{hours}h {minutes}m",

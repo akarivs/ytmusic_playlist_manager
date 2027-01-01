@@ -161,6 +161,13 @@ class CatalogSearchDialog(QDialog):
         # Footer
         footer = QHBoxLayout()
         footer.setSpacing(tokens.space_2)
+
+        self._preview_btn = QPushButton(tr("dialog.catalog.preview_btn"))
+        self._preview_btn.setObjectName("tonalButton")
+        self._preview_btn.setEnabled(False)
+        self._preview_btn.clicked.connect(self._on_double_click)
+        footer.addWidget(self._preview_btn)
+
         footer.addStretch(1)
 
         close_btn = QPushButton(tr("common.close"))
@@ -233,6 +240,7 @@ class CatalogSearchDialog(QDialog):
         count = len(self._selected_catalog_tracks())
         self._add_btn.setText(tr("dialog.catalog.add_btn", count=count))
         self._add_btn.setEnabled(count > 0 and len(self._editable_playlists) > 0)
+        self._preview_btn.setEnabled(count >= 1 and self._on_play_track is not None)
 
     def _on_double_click(self) -> None:
         if self._on_play_track is None:

@@ -10,6 +10,8 @@ from pathlib import Path
 
 def _isolate_external_qt_libs() -> None:
     """Prevent system/C++ Qt installations in LD_LIBRARY_PATH from colliding with PySide6."""
+    if getattr(sys, "frozen", False) or sys.platform != "linux":
+        return
     if os.environ.get("_YTM_STUDIO_LD_ISOLATED") == "1":
         return
     ld_path = os.environ.get("LD_LIBRARY_PATH", "")

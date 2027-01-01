@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from functools import lru_cache
 from importlib import resources
+from pathlib import Path
 
 from ytm_manager.config.settings import LanguageMode
 
@@ -35,8 +37,18 @@ def get_language() -> LanguageMode:
 def load_catalog(lang: LanguageMode) -> dict[str, str]:
     """Load and cache a flat dot-namespaced key->string catalog from locales/<lang>.json."""
     filename = f"{lang.value}.json"
-    locale_file = resources.files("ytm_manager.i18n.locales").joinpath(filename)
-    raw = json.loads(locale_file.read_text(encoding="utf-8"))
+    raw_text: str
+    try:
+        locale_file = resources.files("ytm_manager.i18n.locales").joinpath(filename)
+        raw_text = locale_file.read_text(encoding="utf-8")
+    except (FileNotFoundError, ModuleNotFoundError, TypeError):
+        meipass = getattr(sys, "_MEIPASS", None)
+        if not meipass:
+            raise
+        bundled = Path(meipass) / "ytm_manager" / "i18n" / "locales" / filename
+        raw_text = bundled.read_text(encoding="utf-8")
+
+    raw = json.loads(raw_text)
     if not isinstance(raw, dict):
         raise ValueError(f"Locale catalog {filename} must be a JSON object.")
     return {str(k): str(v) for k, v in raw.items()}

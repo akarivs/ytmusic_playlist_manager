@@ -204,6 +204,10 @@
   "player.window_title": "YouTube Music — Плеєр",
   "player.default_label": "Офіційний плеєр YouTube Music",
   "player.open_external": "У зовнішній браузер",
+  "player.play_pause": "Пауза / Грати",
+  "player.expand": "Розгорнути",
+  "player.compact": "Компактно",
+  "player.stop_close_tip": "Зупинити відтворення та сховати плеєр",
 
   "dialog.auth.window_title": "Підключення YouTube Music",
   "dialog.auth.heading": "Підключіть акаунт YouTube Music",
@@ -333,6 +337,7 @@
   "dialog.catalog.no_results": "У каталозі YouTube Music нічого не знайдено.",
   "dialog.catalog.error": "Помилка пошуку: {error}",
   "dialog.catalog.target_label": "Додати в плейлист:",
+  "dialog.catalog.preview_btn": "Прослухати",
   "dialog.catalog.add_btn": "Додати в чергу ({count})",
 
   "stats.duration_hm": "{hours} год {minutes} хв",

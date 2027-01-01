@@ -46,6 +46,16 @@ QFrame#workspaceHeader {{
     border-bottom: 1px solid {c.outline_variant};
 }}
 
+QFrame#playerDock {{
+    background-color: {c.surface_container_low};
+    border-top: 1px solid {c.outline_variant};
+}}
+
+QFrame#playerDockHeader {{
+    background-color: {c.surface_container_low};
+    border-bottom: 1px solid {c.outline_variant};
+}}
+
 QFrame#toolbarStrip {{
     background-color: {c.surface};
 }}

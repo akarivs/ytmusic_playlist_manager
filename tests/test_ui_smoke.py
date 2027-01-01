@@ -483,4 +483,15 @@ def test_floating_selection_bar_causes_zero_table_shift(
     window._clear_selection()
     qapp.processEvents()
     assert not window._selection_bar.isVisible()
+
+    # Docked in-app official player starts hidden and expands/collapses cleanly
+    assert not window._web_player.isVisible()
+    window._web_player.show()
+    window._web_player.visibility_changed.emit(True)
+    window._table.selectRow(0)
+    qapp.processEvents()
+    assert window._selection_bar.geometry().bottom() <= window._web_player.geometry().top()
+    window._web_player.stop_and_hide()
+    qapp.processEvents()
+    assert not window._web_player.isVisible()
     window.close()

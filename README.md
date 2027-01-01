@@ -23,7 +23,7 @@ The interface follows [DESIGN.md](DESIGN.md) (Google Material Design 3 principle
   - Synced tracks render quietly in the table while staged additions, removals, unlikes, in-flight requests, and failures stand out with semantic status badges.
   - Right-hand **Sync Activity** drawer separates the **Pending Queue** (with per-item *Retry* / *Discard* actions) from **Confirmed History** (with exact server acceptance timestamps).
   - Detects expired YouTube Music cookies (`HTTP 401/403` / `SessionExpiredError`) and prompts immediately to reconnect.
-- **Single-window official web player**: Double-clicking a track (or pressing `Enter`) opens the official `music.youtube.com` web player inside one reusable `QtWebEngine` window instead of spawning dozens of browser tabs.
+- **Docked in-app official web player**: Double-clicking a track in any playlist or online catalog search opens the official `music.youtube.com` web player docked inside the main window (Play/Pause, Compact/Expand, Open in browser, Stop/Hide)—100% official YouTube Music playback with zero stream scraping.
 - **High-DPI, i18n & persistent layout**: Logical `pt` typography, native `devicePixelRatio` vector SVG icons, runtime UI scale selector (`100%`–`150%`), live **UK / EN** language toggle, Light/Dark Material 3 themes, and persisted window size, splitter, and column widths.
 
 ---
@@ -107,3 +107,22 @@ QT_QPA_PLATFORM=offscreen .venv/bin/pytest -v
 # Run ruff linter
 .venv/bin/ruff check src tests run.py
 ```
+
+---
+
+## Building & Releases (Linux AppImage & Windows EXE)
+
+GitHub Actions automatically builds both **Linux `x86_64` AppImage** and **Windows `x64` standalone `.exe`** binaries:
+
+- **Automatic release on tag push**:
+  ```bash
+  git tag v0.2.0
+  git push origin v0.2.0
+  ```
+  Triggers [release.yml](.github/workflows/release.yml), runs `ruff` + `pytest`, builds both binaries, generates `SHA256SUMS.txt`, and publishes a GitHub Release automatically.
+- **Manual build**: Open **Actions → Build & Release (AppImage + Windows EXE) → Run workflow** to build downloadable artifacts (and optionally create a GitHub Release).
+- **Local Linux AppImage build**:
+  ```bash
+  pip install pyinstaller
+  ./packaging/build_appimage.sh 0.1.0
+  ```
