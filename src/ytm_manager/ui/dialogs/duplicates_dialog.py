@@ -7,7 +7,6 @@ from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
-    QListWidget,
     QListWidgetItem,
     QPushButton,
     QVBoxLayout,
@@ -17,6 +16,7 @@ from PySide6.QtWidgets import (
 from ytm_manager.domain.models import PlaylistTrack
 from ytm_manager.i18n import tr
 from ytm_manager.ui.design.tokens import DesignTokens
+from ytm_manager.ui.widgets.checkable_list import CheckableListWidget
 
 
 class DuplicatesDialog(QDialog):
@@ -48,8 +48,7 @@ class DuplicatesDialog(QDialog):
         subtitle.setWordWrap(True)
         layout.addWidget(subtitle)
 
-        self._list = QListWidget()
-        self._list.setObjectName("playlistList")
+        self._list = CheckableListWidget(tokens, toggle_on_row_click=True)
         for track in duplicates:
             text = f"#{track.position + 1}  {track.title} — {track.artists}"
             if track.duration:

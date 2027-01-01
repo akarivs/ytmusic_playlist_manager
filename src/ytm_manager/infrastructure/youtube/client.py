@@ -89,6 +89,10 @@ class YTMusicProvider:
         validate_auth_file(auth_path)
         self._auth_path = auth_path
         self._last_unlike_monotonic: float = 0.0
+        # Maps LM display videoId -> real likeButtonRenderer.target.videoId.
+        # YouTube Music sometimes remaps an old liked videoId to a newer canonical ATV;
+        # rate_song(INDIFFERENT) MUST target the original liked videoId or LM keeps the track.
+        self._lm_like_targets: dict[str, str] = {}
         try:
             self._client = YTMusic(str(auth_path))
         except Exception as exc:
@@ -127,7 +131,7 @@ class YTMusicProvider:
     def get_playlist_tracks(self, playlist_id: str) -> tuple[Playlist, list[PlaylistTrack]]:
         try:
             if playlist_id == "LM":
-                raw = self._client.get_liked_songs(limit=5000)
+                raw = self._fetch_liked_songs_with_like_targets()
             else:
                 raw = self._client.get_playlist(playlist_id, limit=None)
         except Exception as exc:
@@ -225,14 +229,26 @@ class YTMusicProvider:
     def unlike_tracks(self, video_ids: list[str]) -> str:
         if not video_ids:
             return "STATUS_SUCCEEDED"
+
+        # Lazily populate display_video_id -> real like target map if needed (e.g. after restart)
+        if any(vid not in self._lm_like_targets for vid in video_ids):
+            try:
+                self._fetch_liked_songs_with_like_targets()
+            except Exception:
+                logger.warning("Could not refresh LM like-target map before unlike", exc_info=True)
+
         for vid in video_ids:
+            target_vid = self._lm_like_targets.get(vid, vid)
+            if target_vid != vid:
+                logger.info("Unliking LM track %s via remapped like target %s", vid, target_vid)
+
             if self._last_unlike_monotonic > 0 and self.UNLIKE_REQUEST_DELAY_SECONDS > 0:
                 elapsed = time.monotonic() - self._last_unlike_monotonic
                 remaining = self.UNLIKE_REQUEST_DELAY_SECONDS - elapsed
                 if remaining > 0:
                     time.sleep(remaining)
             try:
-                response = self._client.rate_song(vid, LikeStatus.INDIFFERENT)
+                response = self._client.rate_song(target_vid, LikeStatus.INDIFFERENT)
             except Exception as exc:
                 _raise_provider_error(exc, f"Помилка зняття лайку з треку {vid}")
             self._last_unlike_monotonic = time.monotonic()
@@ -242,6 +258,95 @@ class YTMusicProvider:
                     f"Сервер відхилив зняття лайку для {vid}: {response['error']}"
                 )
         return "STATUS_SUCCEEDED"
+
+    def _fetch_liked_songs_with_like_targets(self) -> dict[str, Any]:
+        """Fetch LM via ytmusicapi while capturing real likeButtonRenderer target videoIds."""
+        captured: dict[str, str] = {}
+        orig_send = getattr(self._client, "_send_request", None)
+        if not callable(orig_send):
+            return self._client.get_liked_songs(limit=5000)
+
+        def _intercepting_send(*args: Any, **kwargs: Any) -> Any:
+            resp = orig_send(*args, **kwargs)
+            self._extract_lm_like_targets(resp, captured)
+            return resp
+
+        self._client._send_request = _intercepting_send  # type: ignore[method-assign]
+        try:
+            raw = self._client.get_liked_songs(limit=5000)
+        finally:
+            self._client._send_request = orig_send  # type: ignore[method-assign]
+
+        if captured:
+            self._lm_like_targets = captured
+            remapped = sum(1 for k, v in captured.items() if k != v)
+            logger.debug(
+                "Captured %d LM like targets (%d remapped videoIds)",
+                len(captured),
+                remapped,
+            )
+        return raw
+
+    @classmethod
+    def _extract_lm_like_targets(cls, node: Any, out: dict[str, str]) -> None:
+        """Walk raw VLLM browse JSON and map display videoId -> likeEndpoint target videoId."""
+        if isinstance(node, list):
+            for item in node:
+                cls._extract_lm_like_targets(item, out)
+            return
+        if not isinstance(node, dict):
+            return
+
+        renderer = node.get("musicResponsiveListItemRenderer")
+        if isinstance(renderer, dict):
+            display_vid = cls._renderer_display_video_id(renderer)
+            like_vid = cls._renderer_like_target_video_id(renderer)
+            if display_vid and like_vid:
+                out[display_vid] = like_vid
+            return
+
+        for value in node.values():
+            if isinstance(value, (dict, list)):
+                cls._extract_lm_like_targets(value, out)
+
+    @staticmethod
+    def _renderer_display_video_id(renderer: dict[str, Any]) -> str | None:
+        pid = (renderer.get("playlistItemData") or {}).get("videoId")
+        if pid:
+            return str(pid).strip()
+        overlay = renderer.get("overlay") or {}
+        play_btn = overlay.get("musicItemThumbnailOverlayRenderer", {}).get("content", {}).get(
+            "musicPlayButtonRenderer", {}
+        )
+        nav = play_btn.get("playNavigationEndpoint", {})
+        watch = nav.get("watchEndpoint") or {}
+        vid = watch.get("videoId")
+        return str(vid).strip() if vid else None
+
+    @staticmethod
+    def _renderer_like_target_video_id(renderer: dict[str, Any]) -> str | None:
+        menu = (renderer.get("menu") or {}).get("menuRenderer") or {}
+        for btn in menu.get("topLevelButtons") or []:
+            like_btn = btn.get("likeButtonRenderer") if isinstance(btn, dict) else None
+            if isinstance(like_btn, dict):
+                vid = (like_btn.get("target") or {}).get("videoId")
+                if vid:
+                    return str(vid).strip()
+                for ep in like_btn.get("serviceEndpoints") or []:
+                    like_ep = ep.get("likeEndpoint") if isinstance(ep, dict) else None
+                    if isinstance(like_ep, dict) and like_ep.get("status") == "INDIFFERENT":
+                        tvid = (like_ep.get("target") or {}).get("videoId")
+                        if tvid:
+                            return str(tvid).strip()
+        for item in menu.get("items") or []:
+            svc = item.get("menuServiceItemRenderer") if isinstance(item, dict) else None
+            if isinstance(svc, dict):
+                like_ep = (svc.get("serviceEndpoint") or {}).get("likeEndpoint")
+                if isinstance(like_ep, dict) and like_ep.get("status") == "INDIFFERENT":
+                    tvid = (like_ep.get("target") or {}).get("videoId")
+                    if tvid:
+                        return str(tvid).strip()
+        return None
 
     def _update_consistency_token_jar(self, response: Any) -> None:
         """Forward Google's consistencyTokenJar into subsequent requests for read-your-writes."""

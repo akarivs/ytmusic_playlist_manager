@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
     QLabel,
-    QListWidget,
     QListWidgetItem,
     QMenu,
     QPushButton,
@@ -30,6 +29,7 @@ from ytm_manager.domain.ru_filter import (
 )
 from ytm_manager.i18n import tr
 from ytm_manager.ui.design.tokens import DesignTokens
+from ytm_manager.ui.widgets.checkable_list import CheckableListWidget
 
 MATCH_OBJ_ROLE = Qt.ItemDataRole.UserRole + 1
 
@@ -102,8 +102,7 @@ class RuFilterDialog(QDialog):
         tools_row.addWidget(btn_add_block)
         layout.addLayout(tools_row)
 
-        self._list = QListWidget()
-        self._list.setObjectName("playlistList")
+        self._list = CheckableListWidget(tokens, toggle_on_row_click=False)
         self._list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self._list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._list.customContextMenuRequested.connect(self._on_context_menu)

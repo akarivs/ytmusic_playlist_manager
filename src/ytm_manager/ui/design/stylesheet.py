@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ytm_manager.ui.design.icons import checkmark_svg_url
 from ytm_manager.ui.design.tokens import DesignTokens
 
 
@@ -9,6 +10,7 @@ def build_stylesheet(t: DesignTokens) -> str:
     """Generate the complete application QSS purely from DesignTokens."""
     c = t.colors
     ty = t.typography
+    check_svg = checkmark_svg_url(c.on_primary)
 
     return f"""
 /* ==================== Global Base ==================== */
@@ -119,8 +121,8 @@ QLabel#pillSynced {{
     background-color: {c.synced_bg};
     color: {c.synced_fg};
     border-radius: {t.radius_sm}px;
-    padding: {t.px(3)}px {t.px(8)}px;
-    font-size: {ty.label_medium}pt;
+    padding: {t.px(3)}px {t.px(7)}px;
+    font-size: {ty.label_small}pt;
     font-weight: 600;
 }}
 
@@ -128,8 +130,8 @@ QLabel#pillPending {{
     background-color: {c.pending_bg};
     color: {c.pending_fg};
     border-radius: {t.radius_sm}px;
-    padding: {t.px(3)}px {t.px(8)}px;
-    font-size: {ty.label_medium}pt;
+    padding: {t.px(3)}px {t.px(7)}px;
+    font-size: {ty.label_small}pt;
     font-weight: 600;
 }}
 
@@ -137,8 +139,8 @@ QLabel#pillSyncing {{
     background-color: {c.syncing_bg};
     color: {c.syncing_fg};
     border-radius: {t.radius_sm}px;
-    padding: {t.px(3)}px {t.px(8)}px;
-    font-size: {ty.label_medium}pt;
+    padding: {t.px(3)}px {t.px(7)}px;
+    font-size: {ty.label_small}pt;
     font-weight: 600;
 }}
 
@@ -146,8 +148,8 @@ QLabel#pillFailed {{
     background-color: {c.failed_bg};
     color: {c.failed_fg};
     border-radius: {t.radius_sm}px;
-    padding: {t.px(3)}px {t.px(8)}px;
-    font-size: {ty.label_medium}pt;
+    padding: {t.px(3)}px {t.px(7)}px;
+    font-size: {ty.label_small}pt;
     font-weight: 600;
 }}
 
@@ -356,6 +358,12 @@ QListWidget#playlistList {{
     outline: none;
 }}
 
+QListWidget#checkableList {{
+    background-color: transparent;
+    border: none;
+    outline: none;
+}}
+
 QListWidget#playlistList::item {{
     border-radius: {t.radius_md}px;
     padding: {t.space_2}px {t.space_3}px;
@@ -453,21 +461,27 @@ QCheckBox {{
     color: {c.on_surface};
 }}
 
-QCheckBox::indicator {{
-    width: {t.px(16)}px;
-    height: {t.px(16)}px;
+QCheckBox::indicator, QAbstractItemView::indicator {{
+    width: {t.px(18)}px;
+    height: {t.px(18)}px;
     border-radius: {t.px(4)}px;
     border: 1.5px solid {c.outline};
     background-color: {c.surface};
 }}
 
-QCheckBox::indicator:hover {{
+QCheckBox::indicator:hover, QAbstractItemView::indicator:hover {{
     border-color: {c.primary};
 }}
 
-QCheckBox::indicator:checked {{
+QCheckBox::indicator:checked, QAbstractItemView::indicator:checked {{
     background-color: {c.primary};
     border-color: {c.primary};
+    image: url("{check_svg}");
+}}
+
+QCheckBox::indicator:disabled, QAbstractItemView::indicator:disabled {{
+    background-color: {c.surface_container_high};
+    border-color: {c.outline_variant};
 }}
 
 /* ==================== Progress & Status Bar ==================== */

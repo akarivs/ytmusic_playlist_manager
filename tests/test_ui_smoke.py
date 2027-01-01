@@ -282,3 +282,46 @@ def test_sidebar_refresh_button_fits_and_splitters_resize_independently(
     assert s2[2] == s1[2]
     assert window.width() == 1440
     window.close()
+
+
+def test_checkboxes_have_checkmark_svg_and_toggle_on_first_click(qapp: QApplication) -> None:
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QListWidgetItem
+
+    from ytm_manager.ui.design.icons import checkmark_svg_url
+    from ytm_manager.ui.widgets.checkable_list import CheckableListWidget
+
+    # QSS must render a real SVG checkmark on checked QCheckBox indicators (not a blank fill)
+    tokens = get_tokens(ThemeMode.DARK, 1.0)
+    svg_path = checkmark_svg_url(tokens.colors.on_primary)
+    qss = build_stylesheet(tokens)
+    assert f'image: url("{svg_path}")' in qss
+
+    # CheckableListWidget must toggle reliably on the very first click inside the checkbox zone
+    lst = CheckableListWidget(tokens, toggle_on_row_click=False)
+    lst.resize(500, 200)
+    item = QListWidgetItem("Sample track")
+    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+    item.setCheckState(Qt.CheckState.Checked)
+    lst.addItem(item)
+    lst.show()
+    qapp.processEvents()
+
+    rect = lst.visualItemRect(item)
+    cb_center = QPointF(rect.left() + 20, rect.center().y())
+    press = QMouseEvent(
+        QEvent.Type.MouseButtonPress,
+        cb_center,
+        cb_center,
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    lst.mousePressEvent(press)
+    assert item.checkState() == Qt.CheckState.Unchecked
+
+    # Second single click toggles right back to Checked
+    lst.mousePressEvent(press)
+    assert item.checkState() == Qt.CheckState.Checked
+    lst.close()

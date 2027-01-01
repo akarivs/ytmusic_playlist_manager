@@ -353,6 +353,7 @@ def test_ytmusic_provider_unlike_paces_and_forwards_consistency_token(monkeypatc
     provider = object.__new__(YTMusicProvider)
     provider._client = FakeYTMusicClient()
     provider._last_unlike_monotonic = 0.0
+    provider._lm_like_targets = {"vidA": "vidA", "vidB": "vidB"}
     provider.UNLIKE_REQUEST_DELAY_SECONDS = 1.5
 
     provider.unlike_tracks(["vidA", "vidB"])
@@ -366,3 +367,56 @@ def test_ytmusic_provider_unlike_paces_and_forwards_consistency_token(monkeypatc
     )
     assert len(sleeps) == 1
     assert 0 < sleeps[0] <= 1.5
+
+
+def test_ytmusic_provider_unlike_uses_remapped_like_target_from_vllm() -> None:
+    """When VLLM remaps an old liked videoId to a newer ATV, unlike must target the original ID."""
+    from ytm_manager.infrastructure.youtube.client import YTMusicProvider
+
+    vllm_raw_page = {
+        "contents": [
+            {
+                "musicResponsiveListItemRenderer": {
+                    "playlistItemData": {"videoId": "HDWzlbFJHbs"},
+                    "menu": {
+                        "menuRenderer": {
+                            "topLevelButtons": [
+                                {
+                                    "likeButtonRenderer": {
+                                        "target": {"videoId": "q07dm6lPs2k"},
+                                        "likeStatus": "LIKE",
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                }
+            }
+        ]
+    }
+
+    class FakeRemapClient:
+        def __init__(self) -> None:
+            self.context: dict = {"client": {}}
+            self.rated: list[tuple[str, str]] = []
+
+        def _send_request(self, endpoint: str, body: dict) -> dict:
+            return vllm_raw_page
+
+        def get_liked_songs(self, limit: int = 5000) -> dict:
+            self._send_request("browse", {"browseId": "VLLM"})
+            return {"title": "Liked Music", "tracks": [{"videoId": "HDWzlbFJHbs"}]}
+
+        def rate_song(self, video_id: str, rating) -> dict:
+            self.rated.append((video_id, str(rating.value)))
+            return {}
+
+    provider = object.__new__(YTMusicProvider)
+    provider._client = FakeRemapClient()
+    provider._last_unlike_monotonic = 0.0
+    provider._lm_like_targets = {}
+    provider.UNLIKE_REQUEST_DELAY_SECONDS = 0.0
+
+    # Even before calling get_playlist_tracks('LM'), unlike_tracks lazily resolves the remap!
+    provider.unlike_tracks(["HDWzlbFJHbs"])
+    assert provider._client.rated == [("q07dm6lPs2k", "INDIFFERENT")]

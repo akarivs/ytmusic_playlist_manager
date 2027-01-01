@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import tempfile
 from functools import lru_cache
+from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QGuiApplication, QIcon, QPainter, QPixmap
@@ -163,3 +165,20 @@ def icon(name: str, color: str, size: int = 18) -> QIcon:
     """Return a crisp HiDPI QIcon rendered at the display's native devicePixelRatio."""
     dpr_bucket = round(_current_dpr() * 100)
     return QIcon(_render_pixmap(name, color, size, dpr_bucket))
+
+
+@lru_cache(maxsize=16)
+def checkmark_svg_url(color: str) -> str:
+    """Write a crisp Material 3 checkmark SVG to temp cache and return its QSS-safe file path."""
+    safe_color = color.lstrip("#").replace("/", "_")
+    cache_dir = Path(tempfile.gettempdir()) / "ytm_playlist_studio_icons"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    svg_path = cache_dir / f"check_{safe_color}.svg"
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18" fill="none">'
+        f'<path d="M4 9.3L7.3 12.6L14 5.6" stroke="{color}" stroke-width="2.2" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+        "</svg>"
+    )
+    svg_path.write_text(svg, encoding="utf-8")
+    return svg_path.as_posix()

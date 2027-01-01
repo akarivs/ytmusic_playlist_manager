@@ -86,7 +86,7 @@ class SyncActivityPanel(QFrame):
         layout.addLayout(header_row)
 
         pills_row = QHBoxLayout()
-        pills_row.setSpacing(self._tokens.space_2)
+        pills_row.setSpacing(self._tokens.space_1)
         self._pill_pending = QLabel()
         self._pill_pending.setObjectName("pillPending")
         self._pill_accepted = QLabel()
