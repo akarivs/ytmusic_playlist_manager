@@ -189,3 +189,52 @@ def test_liked_playlist_shows_unassigned_column_and_filter_chip(
     window.close()
     assert window._settings.window_width >= 1140
     assert window._settings.window_height >= 680
+
+
+def test_ru_filter_dialog_whitelist_button_removes_and_persists(
+    qapp: QApplication,
+    tmp_path,
+) -> None:
+    from ytm_manager.domain.models import PlaylistTrack
+    from ytm_manager.domain.ru_filter import load_ru_rules
+    from ytm_manager.ui.dialogs.ru_filter_dialog import RuFilterDialog
+
+    rules_path = tmp_path / "ru_rules.json"
+    tracks = [
+        PlaylistTrack(
+            row_id="pl::sv::0",
+            playlist_id="pl",
+            video_id="vid_collab_1",
+            title="Мы вместе",
+            artists="Collab A, Collab B",
+            position=0,
+        ),
+    ]
+    tokens = get_tokens(ThemeMode.LIGHT, 1.0)
+    dlg = RuFilterDialog(
+        tokens=tokens,
+        playlist_title="Test",
+        tracks=tracks,
+        rules=load_ru_rules(rules_path),
+        rules_path=rules_path,
+    )
+    assert dlg._list.count() == 1
+    assert dlg._whitelist_btn.isEnabled()
+
+    # Clicking "Not RU" immediately removes the row and persists to disk
+    dlg._whitelist_btn.click()
+    qapp.processEvents()
+    assert dlg._list.count() == 0
+    assert rules_path.exists()
+
+    # Reopening the dialog with saved rules keeps the track hidden
+    dlg2 = RuFilterDialog(
+        tokens=tokens,
+        playlist_title="Test",
+        tracks=tracks,
+        rules=load_ru_rules(rules_path),
+        rules_path=rules_path,
+    )
+    assert dlg2._list.count() == 0
+    dlg.close()
+    dlg2.close()

@@ -312,10 +312,13 @@ class RuMatch:
 
 @dataclass
 class RuFilterRules:
-    """User-customizable artist blocklist and allowlist persisted to JSON."""
+    """User-customizable artist and track allowlist/blocklist persisted to JSON."""
 
     blocked_artists: set[str] = field(default_factory=set)
     allowed_artists: set[str] = field(default_factory=set)
+    allowed_video_ids: set[str] = field(default_factory=set)
+
+    _GENERIC_ARTISTS = frozenset({"невідомий виконавець", "unknown artist", "various artists"})
 
     @staticmethod
     def normalize(name: str) -> str:
@@ -329,9 +332,25 @@ class RuFilterRules:
 
     def add_allowed(self, artist: str) -> None:
         norm = self.normalize(artist)
-        if norm:
+        if norm and norm not in self._GENERIC_ARTISTS:
             self.allowed_artists.add(norm)
             self.blocked_artists.discard(norm)
+
+    def add_allowed_video(self, video_id: str) -> None:
+        vid = video_id.strip()
+        if vid:
+            self.allowed_video_ids.add(vid)
+
+    def add_allowed_track(self, track: PlaylistTrack, include_artists: bool = True) -> None:
+        """Whitelist a specific track (and optionally all of its non-generic artists)."""
+        self.add_allowed_video(track.video_id)
+        if include_artists:
+            full_norm = self.normalize(track.artists)
+            if full_norm and full_norm not in self._GENERIC_ARTISTS:
+                self.add_allowed(full_norm)
+            for token in split_artists(track.artists):
+                if token not in self._GENERIC_ARTISTS:
+                    self.add_allowed(token)
 
 
 def load_ru_rules(path: Path) -> RuFilterRules:
@@ -347,6 +366,9 @@ def load_ru_rules(path: Path) -> RuFilterRules:
             allowed_artists={
                 RuFilterRules.normalize(x) for x in raw.get("allowed_artists", []) if x
             },
+            allowed_video_ids={
+                str(x).strip() for x in raw.get("allowed_video_ids", []) if str(x).strip()
+            },
         )
     except (OSError, ValueError, TypeError):
         return RuFilterRules()
@@ -358,6 +380,7 @@ def save_ru_rules(rules: RuFilterRules, path: Path) -> None:
     payload = {
         "blocked_artists": sorted(rules.blocked_artists),
         "allowed_artists": sorted(rules.allowed_artists),
+        "allowed_video_ids": sorted(rules.allowed_video_ids),
     }
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -388,6 +411,9 @@ def analyze_track(track: PlaylistTrack, rules: RuFilterRules | None = None) -> R
                 reason=f"Виконавець у вашому чорному списку ({token})",
                 matched_artist=token,
             )
+
+    if track.video_id and track.video_id in active_rules.allowed_video_ids:
+        return None
 
     if artist_tokens and all(tok in active_rules.allowed_artists for tok in artist_tokens):
         return None

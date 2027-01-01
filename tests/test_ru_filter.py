@@ -76,3 +76,25 @@ def test_custom_allowlist_and_blocklist_persistence(tmp_path: Path) -> None:
     loaded = load_ru_rules(rules_path)
     assert analyze_track(_track("Song", "Custom RU Band"), loaded) is not None
     assert analyze_track(_track("Группа крови", "Кино"), loaded) is None
+
+
+def test_whitelist_multi_artist_and_generic_artist_tracks_persist(tmp_path: Path) -> None:
+    rules_path = tmp_path / "ru_rules_multi.json"
+    rules = RuFilterRules()
+
+    collab = _track("Мы вместе", "Artist A, Artist B", "", 0)
+    generic = _track("Мы вместе", "Невідомий виконавець", "", 1)
+    assert analyze_track(collab, rules) is not None
+    assert analyze_track(generic, rules) is not None
+
+    rules.add_allowed_track(collab)
+    rules.add_allowed_track(generic)
+    save_ru_rules(rules, rules_path)
+
+    reloaded = load_ru_rules(rules_path)
+    assert analyze_track(collab, reloaded) is None
+    assert analyze_track(generic, reloaded) is None
+    # Generic artist placeholder must NOT be added to allowed_artists globally
+    assert "невідомий виконавець" not in reloaded.allowed_artists
+    other_generic = _track("Другая песня ё", "Невідомий виконавець", "", 2)
+    assert analyze_track(other_generic, reloaded) is not None
